@@ -1,0 +1,38 @@
+services:
+  app:
+    image: ghcr.io/derrobin154/verbrauchstracker:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      PGHOST: db
+      PGUSER: verbrauchstracker
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the file .env}
+      PGDATABASE: verbrauchstracker
+      TZ: ${TZ:-Europe/Berlin}
+      BASE_URL: ${BASE_URL:-}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+    volumes:
+      - photos:/data
+
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: verbrauchstracker
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the file .env}
+      POSTGRES_DB: verbrauchstracker
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "verbrauchstracker"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  photos:
+  database:
