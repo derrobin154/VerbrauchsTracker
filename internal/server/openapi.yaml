@@ -1,0 +1,476 @@
+openapi: 3.1.0
+info:
+  title: VerbrauchsTracker API
+  version: "1"
+  license: { name: MIT, identifier: MIT }
+  description: |
+    All paths accept a browser session. Paths tagged `data` also accept an API
+    key, sent as `Authorization: Bearer vt_…` or `X-API-Key: vt_…`. Keys with the
+    scope `read` may only send GET requests.
+
+    Calendar days have the form `YYYY-MM-DD`. Errors look like
+    `{"error": {"code": "not_found", "message": "Not found."}}`, where `code` is
+    stable and `message` is meant for people.
+servers:
+  - url: /
+security:
+  - bearer: []
+  - apiKey: []
+  - session: []
+tags:
+  - { name: data, description: Meters, readings, photos and exports }
+  - { name: account, description: Own account and API keys }
+  - { name: admin, description: Administrators only }
+  - { name: public, description: No authentication }
+paths:
+  /api/v1/meters:
+    get:
+      tags: [data]
+      summary: List all meters with their latest figures
+      responses:
+        "200": { description: Active meters first, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Meter" } } } } }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [data]
+      summary: Create a meter
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/MeterInput" } } } }
+      responses:
+        "201": { $ref: "#/components/responses/Meter" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/meters/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get:
+      tags: [data]
+      summary: Get one meter
+      responses:
+        "200": { $ref: "#/components/responses/Meter" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      tags: [data]
+      summary: Replace the settings of a meter
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/MeterInput" } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Meter" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [data]
+      summary: Delete a meter with all readings and photos
+      responses:
+        "204": { description: Deleted }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/meters/{id}/readings:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get:
+      tags: [data]
+      summary: List the readings of a meter, newest first
+      responses:
+        "200": { description: Readings, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Reading" } } } } }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [data]
+      summary: Add a reading
+      description: |
+        Answers 409 with `lower_than_previous` or `higher_than_next` if the value
+        does not fit its neighbours. Send `confirm: true` to store it anyway. A
+        second reading for the same day is refused with `date_taken`.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ReadingInput" } } } }
+      responses:
+        "201": { $ref: "#/components/responses/Reading" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/meters/{id}/years:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get:
+      tags: [data]
+      summary: Consumption per calendar year, oldest first
+      responses:
+        "200": { description: Years, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Year" } } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/readings/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    put:
+      tags: [data]
+      summary: Replace a reading
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ReadingInput" } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Reading" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [data]
+      summary: Delete a reading with its photos
+      responses:
+        "204": { description: Deleted }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/readings/{id}/photos:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    post:
+      tags: [data]
+      summary: Attach a photo
+      description: JPEG, PNG or WebP up to 25 MB, at most 10 per reading. Metadata such as the position is removed.
+      requestBody:
+        required: true
+        content: { multipart/form-data: { schema: { type: object, required: [photo], properties: { photo: { type: string, format: binary } } } } }
+      responses:
+        "201": { description: Stored, content: { application/json: { schema: { type: object, properties: { id: { type: integer } } } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/photos/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get:
+      tags: [data]
+      summary: Download a photo
+      parameters: [{ name: size, in: query, schema: { type: string, enum: [thumb] }, description: Request the small version }]
+      responses:
+        "200": { description: Photo, content: { image/jpeg: {} } }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [data]
+      summary: Delete a photo
+      responses:
+        "204": { description: Deleted }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/reports/yearly:
+    get:
+      tags: [data]
+      summary: Consumption per meter and calendar year
+      parameters: [{ $ref: "#/components/parameters/year" }, { $ref: "#/components/parameters/meterId" }]
+      responses:
+        "200":
+          description: Meters with data
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    meter_id: { type: integer }
+                    name: { type: string }
+                    kind: { type: string }
+                    unit: { type: string }
+                    serial: { type: string }
+                    years: { type: array, items: { $ref: "#/components/schemas/Year" } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/export/readings.csv:
+    get: &exportReadings
+      tags: [data]
+      summary: Export readings
+      parameters:
+        - { $ref: "#/components/parameters/meterId" }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { $ref: "#/components/parameters/lang" }
+      responses:
+        "200": { description: File }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/export/readings.pdf:
+    get: *exportReadings
+  /api/v1/export/yearly.csv:
+    get: &exportYearly
+      tags: [data]
+      summary: Export the yearly report
+      parameters:
+        - { $ref: "#/components/parameters/year" }
+        - { $ref: "#/components/parameters/meterId" }
+        - { $ref: "#/components/parameters/lang" }
+      responses:
+        "200": { description: File }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/export/yearly.pdf:
+    get: *exportYearly
+  /api/v1/me:
+    get:
+      tags: [data]
+      summary: The user behind the session or API key
+      responses:
+        "200": { $ref: "#/components/responses/User" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      tags: [account]
+      summary: Change the own display name
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { display_name: { type: string } } } } } }
+      responses:
+        "200": { $ref: "#/components/responses/User" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/me/password:
+    post:
+      tags: [account]
+      summary: Change the own password and end all other sessions
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [current, new], properties: { current: { type: string }, new: { type: string, minLength: 10 } } } } } }
+      responses:
+        "204": { description: Changed }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/api-keys:
+    get:
+      tags: [account]
+      summary: List the own API keys
+      responses:
+        "200": { description: Keys without their secret, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/ApiKey" } } } } }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [account]
+      summary: Create an API key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, scope]
+              properties:
+                name: { type: string }
+                scope: { type: string, enum: [read, write] }
+                expires_in_days: { type: integer, minimum: 0, maximum: 3650, description: 0 means never }
+      responses:
+        "201": { description: The field `key` is only shown this once, content: { application/json: { schema: { $ref: "#/components/schemas/ApiKey" } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/api-keys/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    delete:
+      tags: [account]
+      summary: Revoke an API key
+      responses:
+        "204": { description: Revoked }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/users:
+    get:
+      tags: [admin]
+      summary: List users
+      responses:
+        "200": { description: Users, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/User" } } } } }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [admin]
+      summary: Create a user
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/UserInput" } } } }
+      responses:
+        "201": { $ref: "#/components/responses/User" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/users/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    put:
+      tags: [admin]
+      summary: Replace a user, keeping the password if none is sent
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/UserInput" } } } }
+      responses:
+        "200": { $ref: "#/components/responses/User" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [admin]
+      summary: Delete a user, keeping the readings
+      responses:
+        "204": { description: Deleted }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/settings/sso:
+    get:
+      tags: [admin]
+      summary: Read the SSO settings without the client secret
+      responses:
+        "200": { $ref: "#/components/responses/SSO" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      tags: [admin]
+      summary: Change the SSO settings
+      description: An empty `client_secret` keeps the stored one. Enabling SSO contacts the provider first.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: { type: boolean }
+                label: { type: string }
+                issuer: { type: string }
+                client_id: { type: string }
+                client_secret: { type: string }
+                auto_create: { type: boolean }
+                trust_email: { type: boolean }
+      responses:
+        "200": { $ref: "#/components/responses/SSO" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/health:
+    get:
+      tags: [public]
+      summary: Check the app and its database
+      security: []
+      responses:
+        "200": { description: Healthy }
+        "503": { $ref: "#/components/responses/Error" }
+  /api/v1/status:
+    get:
+      tags: [public]
+      summary: Version, and what the login page needs to know
+      security: []
+      responses:
+        "200": { description: Status }
+  /api/v1/openapi.yaml:
+    get:
+      tags: [public]
+      summary: This document
+      security: []
+      responses:
+        "200": { description: OpenAPI document }
+  /api/v1/setup:
+    post:
+      tags: [public]
+      summary: Create the first administrator, only while there are no users
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [username, password], properties: { username: { type: string }, display_name: { type: string }, password: { type: string, minLength: 10 } } } } } }
+      responses:
+        "201": { $ref: "#/components/responses/User" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/auth/login:
+    post:
+      tags: [public]
+      summary: Start a session, which is kept in a cookie
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [username, password], properties: { username: { type: string }, password: { type: string } } } } } }
+      responses:
+        "200": { $ref: "#/components/responses/User" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/auth/logout:
+    post:
+      tags: [public]
+      summary: End the session
+      security: []
+      responses:
+        "204": { description: Signed out }
+  /api/v1/auth/sso/start:
+    get:
+      tags: [public]
+      summary: Redirect to the SSO provider
+      security: []
+      responses:
+        "302": { description: Redirect }
+  /api/v1/auth/sso/callback:
+    get:
+      tags: [public]
+      summary: Return address for the SSO provider
+      security: []
+      responses:
+        "302": { description: Redirect }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+    apiKey: { type: apiKey, in: header, name: X-API-Key }
+    session: { type: apiKey, in: cookie, name: vt_session }
+  parameters:
+    id: { name: id, in: path, required: true, schema: { type: integer } }
+    year: { name: year, in: query, schema: { type: integer }, description: Only this year }
+    meterId: { name: meter_id, in: query, schema: { type: integer }, description: Only this meter }
+    lang: { name: lang, in: query, schema: { type: string, enum: [de, en], default: en } }
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error: { type: object, properties: { code: { type: string }, message: { type: string } } }
+    Meter: { description: Meter, content: { application/json: { schema: { $ref: "#/components/schemas/Meter" } } } }
+    Reading: { description: Reading, content: { application/json: { schema: { $ref: "#/components/schemas/Reading" } } } }
+    User: { description: User, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+    SSO: { description: SSO settings, content: { application/json: { schema: { type: object } } } }
+  schemas:
+    MeterInput:
+      type: object
+      required: [name, kind, unit, interval]
+      properties:
+        name: { type: string }
+        kind: { type: string, description: "electricity, gas, water, heat or any other text" }
+        unit: { type: string, examples: [kWh] }
+        serial: { type: string }
+        location: { type: string }
+        interval: { type: string, enum: [weekly, monthly, quarterly, yearly] }
+        archived: { type: boolean }
+    Meter:
+      allOf:
+        - $ref: "#/components/schemas/MeterInput"
+        - type: object
+          properties:
+            id: { type: integer }
+            last_reading:
+              type: [object, "null"]
+              properties:
+                date: { type: string, format: date }
+                value: { type: number }
+                base: { type: number, description: What the next reading is compared with }
+            next_due: { type: string, format: date, description: Missing until the first reading }
+            due: { type: boolean }
+            recent: { type: array, description: "Up to twelve periods, oldest first", items: { $ref: "#/components/schemas/Period" } }
+    ReadingInput:
+      type: object
+      required: [date, value]
+      properties:
+        date: { type: string, format: date }
+        value: { type: number, minimum: 0 }
+        new_start: { type: [number, "null"], description: "Set when the meter was exchanged on this day: value is the final reading of the old meter, new_start the first of the new one" }
+        note: { type: string }
+        confirm: { type: boolean, description: Store the value although it does not fit its neighbours }
+    Reading:
+      type: object
+      properties:
+        id: { type: integer }
+        meter_id: { type: integer }
+        date: { type: string, format: date }
+        value: { type: number }
+        new_start: { type: [number, "null"] }
+        note: { type: string }
+        photos: { type: array, items: { type: integer } }
+        period: { oneOf: [{ $ref: "#/components/schemas/Period" }, { type: "null" }] }
+    Period:
+      type: object
+      description: Consumption between two readings
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        days: { type: integer }
+        consumption: { type: number }
+        per_day: { type: number }
+        change: { type: [number, "null"], description: Difference to the preceding period }
+        change_pct: { type: [number, "null"] }
+        per_day_change_pct: { type: [number, "null"] }
+    Year:
+      type: object
+      properties:
+        year: { type: integer }
+        consumption: { type: number }
+        per_day: { type: number }
+        days_covered: { type: integer }
+        complete: { type: boolean, description: At most 7 days of the year lack data }
+        change: { type: [number, "null"], description: Only if this and the previous year are complete }
+        change_pct: { type: [number, "null"] }
+    UserInput:
+      type: object
+      required: [username, role]
+      properties:
+        username: { type: string }
+        display_name: { type: string }
+        email: { type: string }
+        role: { type: string, enum: [admin, user] }
+        active: { type: boolean, default: true }
+        password: { type: string, minLength: 10, description: Without one a new user can only sign in with SSO }
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        username: { type: string }
+        display_name: { type: string }
+        email: { type: string }
+        role: { type: string, enum: [admin, user] }
+        active: { type: boolean }
+        has_password: { type: boolean }
+        sso_linked: { type: boolean }
+        created_at: { type: string, format: date-time }
+        last_login_at: { type: [string, "null"], format: date-time }
+    ApiKey:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        prefix: { type: string }
+        scope: { type: string, enum: [read, write] }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: [string, "null"], format: date-time }
+        last_used_at: { type: [string, "null"], format: date-time }
+        key: { type: string }
