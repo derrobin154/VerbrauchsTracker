@@ -1,0 +1,14 @@
+# Changelog
+
+## 1.0.0
+
+First release.
+
+- Meters for electricity, gas, water, heat or any other kind, read weekly, monthly, quarterly or yearly
+- Readings with photos and notes, meter exchange, and a warning for implausible values
+- Consumption and change since the previous reading, charts and yearly figures
+- Export of readings and yearly reports as CSV and PDF
+- Users managed by administrators, single sign-on with OpenID Connect
+- REST API with API keys
+- German and English, light and dark
+- Docker image and Proxmox VE installer
