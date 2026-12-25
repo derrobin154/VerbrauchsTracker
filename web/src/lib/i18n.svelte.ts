@@ -1,0 +1,385 @@
+import { ApiError } from './api'
+
+export type Lang = 'de' | 'en'
+
+// Each entry holds the German and the English text.
+const texts = {
+  overview: ['Übersicht', 'Overview'],
+  reports: ['Auswertung', 'Reports'],
+  settings: ['Einstellungen', 'Settings'],
+  loading: ['Wird geladen', 'Loading'],
+  retry: ['Erneut versuchen', 'Try again'],
+  save: ['Speichern', 'Save'],
+  saved: ['Gespeichert', 'Saved'],
+  cancel: ['Abbrechen', 'Cancel'],
+  close: ['Schließen', 'Close'],
+  edit: ['Bearbeiten', 'Edit'],
+  delete: ['Löschen', 'Delete'],
+  optional: ['optional', 'optional'],
+  back: ['Zurück', 'Back'],
+
+  username: ['Benutzername', 'Username'],
+  password: ['Passwort', 'Password'],
+  signIn: ['Anmelden', 'Sign in'],
+  signOut: ['Abmelden', 'Sign out'],
+  signInWith: ['Mit {name} anmelden', 'Sign in with {name}'],
+  or: ['oder', 'or'],
+  setupTitle: ['Erstes Konto anlegen', 'Create the first account'],
+  setupText: [
+    'Dieses Konto wird Administrator und kann weitere Nutzer anlegen.',
+    'This account becomes the administrator and can add more users.',
+  ],
+  setupButton: ['Konto anlegen', 'Create account'],
+  passwordHint: ['Mindestens 10 Zeichen', 'At least 10 characters'],
+
+  dueNone: ['Alle Ablesungen sind aktuell.', 'All readings are up to date.'],
+  dueOne: ['1 Ablesung ist fällig.', '1 reading is due.'],
+  dueMany: ['{n} Ablesungen sind fällig.', '{n} readings are due.'],
+  due: ['Fällig', 'Due'],
+  dueSince: ['Fällig seit {date}', 'Due since {date}'],
+  dueToday: ['Heute fällig', 'Due today'],
+  nextDue: ['Nächste Ablesung {date}', 'Next reading {date}'],
+  noReadings: ['Noch keine Ablesung', 'No readings yet'],
+  oneReading: [
+    'Ab der zweiten Ablesung siehst du hier den Verbrauch.',
+    'Consumption appears here after the second reading.',
+  ],
+  perDay: ['{value} pro Tag', '{value} per day'],
+  noMeters: ['Noch keine Zähler', 'No meters yet'],
+  noMetersText: [
+    'Lege deinen ersten Zähler an, zum Beispiel für Strom, Gas oder Wasser.',
+    'Add your first meter, for example for electricity, gas or water.',
+  ],
+  addMeter: ['Zähler anlegen', 'Add meter'],
+  editMeter: ['Zähler bearbeiten', 'Edit meter'],
+  archivedMeters: ['Archivierte Zähler ({n})', 'Archived meters ({n})'],
+  archived: ['Archiviert', 'Archived'],
+  archivedHint: [
+    'Wird nicht mehr als fällig angezeigt, die Daten bleiben erhalten.',
+    'No longer shown as due, the data is kept.',
+  ],
+
+  name: ['Name', 'Name'],
+  kind: ['Art', 'Kind'],
+  unit: ['Einheit', 'Unit'],
+  serial: ['Zählernummer', 'Serial number'],
+  location: ['Ort', 'Location'],
+  interval: ['Ableserhythmus', 'Reading interval'],
+  weekly: ['Wöchentlich', 'Weekly'],
+  monthly: ['Monatlich', 'Monthly'],
+  quarterly: ['Quartalsweise', 'Quarterly'],
+  yearly: ['Jährlich', 'Yearly'],
+  electricity: ['Strom', 'Electricity'],
+  gas: ['Gas', 'Gas'],
+  water: ['Wasser', 'Water'],
+  heat: ['Wärme', 'Heat'],
+  customKind: ['Eigene Art', 'Custom'],
+  customKindName: ['Name der Art', 'Name of the kind'],
+  deleteMeter: ['Zähler löschen', 'Delete meter'],
+  deleteMeterText: [
+    '„{name}“ wird mit allen Ablesungen und Fotos gelöscht. Das lässt sich nicht rückgängig machen.',
+    '“{name}” will be deleted with all readings and photos. This cannot be undone.',
+  ],
+
+  read: ['Ablesen', 'Add reading'],
+  newReading: ['Neue Ablesung', 'New reading'],
+  editReading: ['Ablesung bearbeiten', 'Edit reading'],
+  date: ['Datum', 'Date'],
+  value: ['Zählerstand', 'Meter reading'],
+  oldValue: ['Letzter Stand des alten Zählers', 'Final reading of the old meter'],
+  newStart: ['Startwert des neuen Zählers', 'First reading of the new meter'],
+  exchanged: ['Der Zähler wurde an diesem Tag gewechselt', 'The meter was exchanged on this day'],
+  exchangedShort: ['Zählerwechsel, neu ab {value}', 'Meter exchanged, new from {value}'],
+  note: ['Notiz', 'Note'],
+  photos: ['Fotos', 'Photos'],
+  addPhoto: ['Foto hinzufügen', 'Add photo'],
+  removePhoto: ['Foto entfernen', 'Remove photo'],
+  openPhoto: ['Foto vom {date} öffnen', 'Open photo from {date}'],
+  photoFailed: [
+    'Die Ablesung ist gespeichert, aber ein Foto konnte nicht hochgeladen werden: {error}',
+    'The reading is saved, but a photo could not be uploaded: {error}',
+  ],
+  previous: ['Zuletzt {value} am {date}', 'Last {value} on {date}'],
+  preview: ['Verbrauch seitdem: {value}', 'Consumption since then: {value}'],
+  badNumber: ['Bitte gib eine Zahl ein.', 'Please enter a number.'],
+  lowerThanPrevious: [
+    'Der Stand ist niedriger als bei der Ablesung davor. Falls der Zähler gewechselt wurde, setze unten das Häkchen.',
+    'The value is lower than the reading before. If the meter was exchanged, tick the box below.',
+  ],
+  higherThanNext: [
+    'Der Stand ist höher als bei der Ablesung danach.',
+    'The value is higher than the reading after it.',
+  ],
+  saveAnyway: ['Trotzdem speichern', 'Save anyway'],
+  deleteReading: ['Ablesung löschen', 'Delete reading'],
+  deleteReadingText: [
+    'Die Ablesung vom {date} wird mit ihren Fotos gelöscht. Das lässt sich nicht rückgängig machen.',
+    'The reading from {date} will be deleted with its photos. This cannot be undone.',
+  ],
+
+  consumption: ['Verbrauch', 'Consumption'],
+  lastPeriod: ['Letzter Verbrauch', 'Latest consumption'],
+  change: ['Änderung', 'Change'],
+  changeToBefore: ['Zum Zeitraum davor', 'Compared with before'],
+  dailyAverage: ['Pro Tag', 'Per day'],
+  days: ['{n} Tage', '{n} days'],
+  day: ['1 Tag', '1 day'],
+  readings: ['Ablesungen', 'Readings'],
+  periods: ['Zeiträume', 'Periods'],
+  years: ['Jahre', 'Years'],
+  chartPeriods: ['Verbrauch je Zeitraum in {unit}', 'Consumption per period in {unit}'],
+  chartYears: ['Verbrauch je Jahr in {unit}', 'Consumption per year in {unit}'],
+  incomplete: ['unvollständig', 'incomplete'],
+  incompleteDays: ['unvollständig, {n} Tage erfasst', 'incomplete, {n} days covered'],
+  meter: ['Zähler', 'Meter'],
+  allMeters: ['Alle Zähler', 'All meters'],
+  year: ['Jahr', 'Year'],
+  allYears: ['Alle Jahre', 'All years'],
+  yearlyTitle: ['Jahreswerte', 'Yearly figures'],
+  yearlyNote: [
+    'Liegt eine Ablesung nicht am Jahreswechsel, wird der Verbrauch nach Tagen auf beide Jahre verteilt. Eine Änderung erscheint nur zwischen vollständigen Jahren.',
+    'If a reading was not taken at New Year, the consumption is split between both years by days. A change is only shown between complete years.',
+  ],
+  noYears: [
+    'Jahreswerte erscheinen, sobald ein Zähler zwei Ablesungen hat.',
+    'Yearly figures appear once a meter has two readings.',
+  ],
+  exportReadings: ['Ablesungen exportieren', 'Export readings'],
+  from: ['Von', 'From'],
+  to: ['Bis', 'To'],
+  download: ['{format} herunterladen', 'Download {format}'],
+
+  account: ['Konto', 'Account'],
+  displayName: ['Anzeigename', 'Display name'],
+  appearance: ['Darstellung', 'Appearance'],
+  theme: ['Design', 'Theme'],
+  light: ['Hell', 'Light'],
+  dark: ['Dunkel', 'Dark'],
+  system: ['System', 'System'],
+  switchTheme: ['Zwischen hell und dunkel wechseln', 'Switch between light and dark'],
+  language: ['Sprache', 'Language'],
+  changePassword: ['Passwort ändern', 'Change password'],
+  currentPassword: ['Aktuelles Passwort', 'Current password'],
+  newPassword: ['Neues Passwort', 'New password'],
+  passwordChanged: [
+    'Passwort geändert. Alle anderen Geräte wurden abgemeldet.',
+    'Password changed. All other devices were signed out.',
+  ],
+  noPassword: [
+    'Du meldest dich über SSO an. Ein Passwort kann ein Administrator vergeben.',
+    'You sign in with SSO. An administrator can set a password.',
+  ],
+
+  apiKeys: ['API-Keys', 'API keys'],
+  apiText: [
+    'Mit einem API-Key greifen andere Dienste auf deine Zähler zu.',
+    'With an API key, other services can access your meters.',
+  ],
+  apiDocs: ['Beschreibung der Schnittstelle (OpenAPI)', 'API description (OpenAPI)'],
+  noKeys: ['Noch keine API-Keys', 'No API keys yet'],
+  addKey: ['API-Key anlegen', 'Create API key'],
+  scope: ['Rechte', 'Access'],
+  scopeRead: ['Nur lesen', 'Read only'],
+  scopeWrite: ['Lesen und schreiben', 'Read and write'],
+  expires: ['Gültigkeit', 'Validity'],
+  expires30: ['30 Tage', '30 days'],
+  expires90: ['90 Tage', '90 days'],
+  expires365: ['1 Jahr', '1 year'],
+  expiresNever: ['Unbegrenzt', 'Unlimited'],
+  expiresOn: ['gültig bis {date}', 'valid until {date}'],
+  expired: ['abgelaufen', 'expired'],
+  lastUsed: ['zuletzt genutzt am {date}', 'last used on {date}'],
+  neverUsed: ['noch nicht genutzt', 'not used yet'],
+  keyCreated: [
+    'Kopiere den Key jetzt. Er wird nur dieses eine Mal angezeigt.',
+    'Copy the key now. It is only shown this once.',
+  ],
+  copy: ['Kopieren', 'Copy'],
+  copied: ['Kopiert', 'Copied'],
+  revoke: ['Widerrufen', 'Revoke'],
+  revokeText: [
+    'Dienste, die „{name}“ verwenden, verlieren sofort den Zugriff.',
+    'Services that use “{name}” lose access immediately.',
+  ],
+
+  users: ['Nutzer', 'Users'],
+  addUser: ['Nutzer anlegen', 'Add user'],
+  editUser: ['Nutzer bearbeiten', 'Edit user'],
+  deleteUser: ['Nutzer löschen', 'Delete user'],
+  deleteUserText: [
+    '„{name}“ verliert den Zugang. Zähler und Ablesungen bleiben erhalten.',
+    '“{name}” loses access. Meters and readings are kept.',
+  ],
+  role: ['Rolle', 'Role'],
+  admin: ['Administrator', 'Administrator'],
+  user: ['Nutzer', 'User'],
+  email: ['E-Mail', 'Email'],
+  emailHint: ['Darüber wird das Konto bei SSO zugeordnet.', 'Used to match the account for SSO.'],
+  active: ['Darf sich anmelden', 'May sign in'],
+  inactive: ['gesperrt', 'blocked'],
+  passwordOptional: [
+    'Ohne Passwort ist die Anmeldung nur über SSO möglich.',
+    'Without a password, signing in only works with SSO.',
+  ],
+  passwordKeep: ['Leer lassen, um das Passwort zu behalten.', 'Leave empty to keep the password.'],
+  you: ['du', 'you'],
+
+  sso: ['SSO', 'SSO'],
+  ssoText: [
+    'Anmeldung über einen eigenen Dienst mit OpenID Connect, zum Beispiel Authentik, Keycloak oder Authelia.',
+    'Sign in through your own service with OpenID Connect, such as Authentik, Keycloak or Authelia.',
+  ],
+  ssoEnabled: ['SSO aktivieren', 'Enable SSO'],
+  callback: ['Weiterleitungs-URL', 'Redirect URL'],
+  callbackHint: ['Diese Adresse beim Anbieter eintragen.', 'Enter this address at the provider.'],
+  issuer: ['Issuer-URL', 'Issuer URL'],
+  clientId: ['Client-ID', 'Client ID'],
+  clientSecret: ['Client-Secret', 'Client secret'],
+  secretKeep: ['Gespeichert. Leer lassen, um es zu behalten.', 'Stored. Leave empty to keep it.'],
+  ssoLabel: ['Name auf dem Anmeldeknopf', 'Name on the sign-in button'],
+  autoCreate: ['Unbekannte Personen automatisch als Nutzer anlegen', 'Add unknown people as users automatically'],
+  autoCreateHint: [
+    'Ohne Häkchen können sich nur Personen anmelden, die du unter „Nutzer“ mit E-Mail angelegt hast.',
+    'If unticked, only people you added under “Users” with their email can sign in.',
+  ],
+  trustEmail: ['Unbestätigte E-Mail-Adressen akzeptieren', 'Accept unverified email addresses'],
+  trustEmailHint: [
+    'Nur einschalten, wenn Nutzer ihre Adresse beim Anbieter nicht selbst ändern können.',
+    'Only enable this if users cannot change their address at the provider.',
+  ],
+} satisfies Record<string, [string, string]>
+
+const errors: Record<string, [string, string]> = {
+  offline: ['Der Server ist nicht erreichbar.', 'The server is not reachable.'],
+  internal: ['Da ist etwas schiefgelaufen.', 'Something went wrong.'],
+  not_found: ['Nicht gefunden.', 'Not found.'],
+  unauthorized: ['Bitte melde dich an.', 'Please sign in.'],
+  forbidden: ['Dafür fehlt dir die Berechtigung.', 'You are not allowed to do this.'],
+  weak_password: ['Das Passwort braucht 10 bis 200 Zeichen.', 'The password needs 10 to 200 characters.'],
+  bad_credentials: ['Die Zugangsdaten stimmen nicht.', 'The credentials are wrong.'],
+  too_many_attempts: [
+    'Zu viele Versuche. Bitte warte ein paar Minuten.',
+    'Too many attempts. Please wait a few minutes.',
+  ],
+  already_set_up: ['Das erste Konto gibt es schon.', 'The first account already exists.'],
+  username_taken: ['Dieser Benutzername ist vergeben.', 'This username is taken.'],
+  email_taken: ['Diese E-Mail-Adresse ist vergeben.', 'This email address is taken.'],
+  last_admin: ['Mindestens ein Administrator muss bleiben.', 'At least one administrator must remain.'],
+  date_taken: ['Für diesen Tag gibt es schon eine Ablesung.', 'There is already a reading for this day.'],
+  date_in_future: ['Das Datum liegt in der Zukunft.', 'The date is in the future.'],
+  bad_image: [
+    'Dieses Bildformat geht nicht. Möglich sind JPEG, PNG und WebP.',
+    'This image format is not supported. JPEG, PNG and WebP are.',
+  ],
+  too_large: ['Die Datei ist zu groß.', 'The file is too large.'],
+  too_many_photos: ['Mehr als 10 Fotos je Ablesung gehen nicht.', 'A reading can have up to 10 photos.'],
+  sso_unreachable: [
+    'Der SSO-Anbieter antwortet nicht. Prüfe die Issuer-URL.',
+    'The SSO provider does not answer. Check the issuer URL.',
+  ],
+  sso_no_account: [
+    'Für dich gibt es hier kein Konto. Bitte frage einen Administrator.',
+    'There is no account for you here. Please ask an administrator.',
+  ],
+  sso_failed: ['Die SSO-Anmeldung hat nicht geklappt.', 'Signing in with SSO failed.'],
+  sso_expired: ['Die SSO-Anmeldung ist abgelaufen. Bitte versuche es noch einmal.', 'The SSO sign-in expired. Please try again.'],
+}
+
+export type Key = keyof typeof texts
+
+function initial(): Lang {
+  const stored = localStorage.getItem('lang')
+  if (stored === 'de' || stored === 'en') return stored
+  return navigator.language.toLowerCase().startsWith('de') ? 'de' : 'en'
+}
+
+export const locale = $state<{ lang: Lang }>({ lang: initial() })
+
+export function setLang(lang: Lang) {
+  locale.lang = lang
+  localStorage.setItem('lang', lang)
+}
+
+const pick = (pair: readonly string[]) => pair[locale.lang === 'de' ? 0 : 1]
+
+export function t(key: Key, values: Record<string, string | number> = {}): string {
+  return pick(texts[key]).replace(/\{(\w+)\}/g, (_, name) => String(values[name] ?? ''))
+}
+
+/** The text for an error, whether from the API or a bug. */
+export function errorText(error: unknown): string {
+  if (error instanceof ApiError) return errors[error.code] ? pick(errors[error.code]) : error.message
+  console.error(error)
+  return pick(errors.internal)
+}
+
+export const errorCodeText = (code: string) => pick(errors[code] ?? errors.internal)
+
+/** Translates the built-in kinds, others are free text. */
+export function kindName(kind: string): string {
+  return kind === 'electricity' || kind === 'gas' || kind === 'water' || kind === 'heat' ? t(kind) : kind
+}
+
+const tag = () => (locale.lang === 'de' ? 'de-DE' : 'en-GB')
+
+export function num(value: number, digits?: number): string {
+  const max = digits ?? (Math.abs(value) >= 1000 ? 1 : Math.abs(value) >= 10 ? 2 : 3)
+  return new Intl.NumberFormat(tag(), { maximumFractionDigits: max }).format(value)
+}
+
+export const signed = (value: number, digits?: number) =>
+  (value > 0 ? '+' : value < 0 ? '−' : '±') + num(Math.abs(value), digits)
+
+/** Formats YYYY-MM-DD, or a timestamp in the local time zone. */
+export function day(value: string, style: 'long' | 'short' = 'long'): string {
+  const calendar = value.length === 10
+  return new Intl.DateTimeFormat(tag(), {
+    day: 'numeric',
+    month: 'short',
+    year: style === 'long' ? 'numeric' : undefined,
+    timeZone: calendar ? 'UTC' : undefined,
+  }).format(new Date(value))
+}
+
+export function monthYear(value: string): string {
+  return new Intl.DateTimeFormat(tag(), { month: 'short', year: '2-digit', timeZone: 'UTC' }).format(new Date(value))
+}
+
+export const dayCount = (n: number) => (n === 1 ? t('day') : t('days', { n: num(n) }))
+
+/** Today as YYYY-MM-DD in the local time zone. */
+export function today(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/**
+ * Reads a number the way people type it: "1.234,5", "1,234.5", "1234,5" and
+ * "1234.5" all work. A lone separator before exactly three digits is ambiguous
+ * and follows the language, so "1.234" is 1234 in German.
+ */
+export function parseNumber(input: string): number | null {
+  let s = input.replace(/[\s'’]/g, '')
+  if (!/^\d[\d.,]*$/.test(s)) return null
+  const thousands = locale.lang === 'de' ? '.' : ','
+  const comma = s.lastIndexOf(',')
+  const dot = s.lastIndexOf('.')
+  if (comma >= 0 && dot >= 0) {
+    const group = comma > dot ? '.' : ','
+    s = s.replaceAll(group, '')
+  } else if (comma >= 0 || dot >= 0) {
+    const sep = comma >= 0 ? ',' : '.'
+    const grouped = new RegExp(`^[1-9]\\d{0,2}(\\${sep}\\d{3})+$`).test(s)
+    if (s.split(sep).length > 2 || (sep === thousands && grouped)) {
+      if (!grouped) return null
+      s = s.replaceAll(sep, '')
+    }
+  }
+  s = s.replace(',', '.')
+  const value = Number(s)
+  return Number.isFinite(value) ? value : null
+}
+
+/** A number for an input field, without grouping. */
+export const inputNumber = (value: number) =>
+  locale.lang === 'de' ? String(value).replace('.', ',') : String(value)
