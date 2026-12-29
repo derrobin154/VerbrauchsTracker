@@ -96,6 +96,17 @@ export interface SSOSettings {
   callback_url: string
 }
 
+export interface MQTTSettings {
+  enabled: boolean
+  host: string
+  port: number
+  tls: boolean
+  username: string
+  has_password: boolean
+  lang: string
+  connected: boolean
+}
+
 export interface Status {
   version: string
   setup_required: boolean

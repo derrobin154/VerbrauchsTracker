@@ -14,6 +14,7 @@ VerbrauchsTracker zeigt dir, welche Zähler du ablesen solltest, speichert die S
 - **Auswertung** mit Verbrauch seit der letzten Ablesung, Änderung zum Zeitraum davor, Tagesdurchschnitt und Jahresvergleich
 - **Export** von Ablesungen und Jahresberichten als CSV und PDF
 - **Nutzer** legen nur Administratoren an, auf Wunsch mit SSO über OpenID Connect
+- **Home Assistant** zeigt deine Zähler über MQTT von selbst an
 - **REST-Schnittstelle** mit API-Keys für andere Dienste
 - Deutsch und Englisch, hell und dunkel
 
@@ -74,6 +75,12 @@ Administratoren richten SSO unter **Einstellungen → SSO** ein. Es funktioniert
 3. Lege jede Person unter **Einstellungen → Nutzer** mit der E-Mail-Adresse an, die sie beim Anbieter hat.
 
 Die erste Anmeldung verknüpft das Konto über die E-Mail-Adresse, die der Anbieter als bestätigt melden muss. Zwei Optionen lockern das: Unbekannte Personen automatisch anlegen und unbestätigte Adressen akzeptieren.
+
+## Home Assistant
+
+Du brauchst einen MQTT-Broker wie Mosquitto und in Home Assistant die Integration *MQTT*, die damit verbunden ist. Administratoren tragen den Broker unter **Einstellungen → Home Assistant** ein. Danach erscheint jeder aktive Zähler von selbst als Gerät mit Zählerstand, Gesamtverbrauch, letzter und nächster Ablesung und der Angabe, ob eine Ablesung fällig ist.
+
+Wähle für das Energie-Dashboard den Sensor *Verbrauch gesamt*. Er entspricht dem Zählerstand, läuft aber nach einem Zählerwechsel weiter. Home Assistant rechnet den Verbrauch dem Zeitpunkt zu, zu dem du die Ablesung einträgst, und übernimmt keine älteren Ablesungen.
 
 ## Schnittstelle
 

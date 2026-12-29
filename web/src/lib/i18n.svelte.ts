@@ -258,6 +258,26 @@ const texts = {
     'Nur einschalten, wenn Nutzer ihre Adresse beim Anbieter nicht selbst ändern können.',
     'Only enable this if users cannot change their address at the provider.',
   ],
+
+  homeAssistant: ['Home Assistant', 'Home Assistant'],
+  mqttText: [
+    'Über deinen MQTT-Broker, zum Beispiel Mosquitto, erscheinen alle aktiven Zähler von selbst in Home Assistant.',
+    'Through your MQTT broker, such as Mosquitto, all active meters appear in Home Assistant by themselves.',
+  ],
+  mqttEnabled: ['Zähler an Home Assistant senden', 'Send meters to Home Assistant'],
+  mqttDisableHint: [
+    'Beim Ausschalten verschwinden die Zähler wieder aus Home Assistant.',
+    'When you turn this off, the meters disappear from Home Assistant.',
+  ],
+  mqttHost: ['Adresse des Brokers', 'Address of the broker'],
+  mqttHostHint: [
+    'Name oder IP-Adresse. Läuft Mosquitto als Add-on, ist es die Adresse von Home Assistant.',
+    'Name or IP address. If Mosquitto runs as an add-on, this is the address of Home Assistant.',
+  ],
+  port: ['Port', 'Port'],
+  mqttTls: ['Verschlüsselt verbinden (TLS)', 'Connect with encryption (TLS)'],
+  connected: ['Mit dem Broker verbunden', 'Connected to the broker'],
+  notConnected: ['Keine Verbindung zum Broker', 'Not connected to the broker'],
 } satisfies Record<string, [string, string]>
 
 const errors: Record<string, [string, string]> = {
@@ -287,6 +307,14 @@ const errors: Record<string, [string, string]> = {
   sso_unreachable: [
     'Der SSO-Anbieter antwortet nicht. Prüfe die Issuer-URL.',
     'The SSO provider does not answer. Check the issuer URL.',
+  ],
+  mqtt_unreachable: [
+    'Der Broker antwortet nicht. Prüfe Adresse, Port und Verschlüsselung.',
+    'The broker does not answer. Check the address, port and encryption.',
+  ],
+  mqtt_refused: [
+    'Der Broker lehnt den Benutzernamen oder das Passwort ab.',
+    'The broker does not accept the username or password.',
   ],
   sso_no_account: [
     'Für dich gibt es hier kein Konto. Bitte frage einen Administrator.',

@@ -4,6 +4,7 @@
   import { app, go, route } from '../lib/state.svelte'
   import Account from './settings/Account.svelte'
   import ApiKeys from './settings/ApiKeys.svelte'
+  import HomeAssistant from './settings/HomeAssistant.svelte'
   import Sso from './settings/Sso.svelte'
   import Users from './settings/Users.svelte'
 
@@ -14,6 +15,7 @@
       ? [
           { path: '/settings/users', label: t('users') },
           { path: '/settings/sso', label: t('sso') },
+          { path: '/settings/homeassistant', label: t('homeAssistant') },
         ]
       : []),
   ])
@@ -42,6 +44,8 @@
     <Users />
   {:else if current === '/settings/sso'}
     <Sso />
+  {:else if current === '/settings/homeassistant'}
+    <HomeAssistant />
   {:else}
     <Account />
   {/if}
