@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.3
+
+- The price per unit is entered in cents, as on most bills. Prices that are already stored keep their value
+
 ## 1.1.2
 
 - Meters can have a price per unit, and consumption then shows its cost, also in reports and exports
