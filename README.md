@@ -14,6 +14,7 @@ VerbrauchsTracker reminds you which meters to read, stores the readings with pho
 - **Evaluation** of the consumption since the last reading, the change to the period before, the daily average and whole years
 - **Export** of readings and yearly reports as CSV and PDF
 - **Users** created by administrators only, with optional single sign-on through OpenID Connect
+- **Home Assistant** shows your meters by itself through MQTT
 - **REST API** with API keys for other services
 - German and English, light and dark
 
@@ -74,6 +75,12 @@ Administrators set up SSO under **Settings → SSO**. It works with any OpenID C
 3. Add each person under **Settings → Users** with the email address they have at the provider.
 
 The first login links the account by its email address, which the provider must mark as verified. Two options relax this: adding unknown people automatically, and accepting unverified addresses.
+
+## Home Assistant
+
+You need an MQTT broker such as Mosquitto, and the *MQTT* integration in Home Assistant connected to it. Administrators enter the broker under **Settings → Home Assistant**. Each active meter then appears by itself as a device with its reading, total consumption, last and next reading, and whether a reading is due.
+
+For the energy dashboard, choose the sensor *Total consumption*. It equals the meter reading but continues after a meter exchange. Home Assistant counts consumption at the time you enter the reading and does not import older readings.
 
 ## API
 

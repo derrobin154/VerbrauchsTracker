@@ -287,6 +287,38 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/SSO" }
         default: { $ref: "#/components/responses/Error" }
+  /api/v1/settings/mqtt:
+    get:
+      tags: [admin]
+      summary: Read the MQTT settings without the password
+      responses:
+        "200": { $ref: "#/components/responses/MQTT" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      tags: [admin]
+      summary: Change the MQTT settings
+      description: |
+        While enabled, the meters appear in Home Assistant through MQTT
+        discovery. Enabling contacts the broker first and answers 400 with
+        `mqtt_unreachable` or `mqtt_refused` if that fails. An empty `password`
+        keeps the stored one, unless `username` is empty too.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: { type: boolean }
+                host: { type: string, description: Name or IP address }
+                port: { type: integer, default: 1883 }
+                tls: { type: boolean }
+                username: { type: string }
+                password: { type: string }
+                lang: { type: string, enum: [de, en], default: en, description: Language of the names in Home Assistant }
+      responses:
+        "200": { $ref: "#/components/responses/MQTT" }
+        default: { $ref: "#/components/responses/Error" }
   /api/v1/health:
     get:
       tags: [public]
@@ -370,6 +402,7 @@ components:
     Meter: { description: Meter, content: { application/json: { schema: { $ref: "#/components/schemas/Meter" } } } }
     Reading: { description: Reading, content: { application/json: { schema: { $ref: "#/components/schemas/Reading" } } } }
     User: { description: User, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+    MQTT: { description: MQTT settings, content: { application/json: { schema: { type: object } } } }
     SSO: { description: SSO settings, content: { application/json: { schema: { type: object } } } }
   schemas:
     MeterInput:

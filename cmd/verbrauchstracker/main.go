@@ -86,6 +86,7 @@ func serve(ctx context.Context, cfg config.Config) error {
 		return err
 	}
 	go app.Cleanup(ctx)
+	go app.RunMQTT(ctx)
 
 	srv := &http.Server{
 		Addr: cfg.ListenAddr, Handler: app.Handler(),

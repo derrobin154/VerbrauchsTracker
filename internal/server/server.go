@@ -30,6 +30,7 @@ type Server struct {
 	web     fs.FS
 	photos  photoStore
 	sso     ssoCache
+	mqtt    mqttBridge
 
 	loginByUser *auth.Limiter
 	loginByIP   *auth.Limiter
@@ -46,6 +47,7 @@ func New(cfg config.Config, version string, db *pgxpool.Pool, web fs.FS) (*Serve
 	}
 	return &Server{
 		cfg: cfg, version: version, db: db, web: web, photos: photos,
+		mqtt:        mqttBridge{wake: make(chan struct{}, 1)},
 		loginByUser: auth.NewLimiter(5, 5*time.Minute),
 		loginByIP:   auth.NewLimiter(30, 5*time.Minute),
 		now:         time.Now,
@@ -94,6 +96,8 @@ func (s *Server) routes() []route {
 		{"DELETE", "/api/v1/users/{id}", admin, s.deleteUser},
 		{"GET", "/api/v1/settings/sso", admin, s.getSSOSettings},
 		{"PUT", "/api/v1/settings/sso", admin, s.putSSOSettings},
+		{"GET", "/api/v1/settings/mqtt", admin, s.getMQTTSettings},
+		{"PUT", "/api/v1/settings/mqtt", admin, s.putMQTTSettings},
 
 		{"GET", "/api/v1/meters", data, s.listMeters},
 		{"POST", "/api/v1/meters", data, s.createMeter},
@@ -190,6 +194,10 @@ func (s *Server) wrap(rt route) http.Handler {
 		}
 		if err := rt.handle(w, r); err != nil {
 			writeError(w, r, err)
+			return
+		}
+		if r.Method != http.MethodGet && rt.access != public {
+			s.mqtt.changed()
 		}
 	})
 }
