@@ -12,6 +12,8 @@ VerbrauchsTracker zeigt dir, welche Zähler du ablesen solltest, speichert die S
 - **Zähler** für Strom, Gas, Wasser, Wärme oder alles andere, was du zählst, wöchentlich, monatlich, quartalsweise oder jährlich abgelesen
 - **Ablesungen** mit Fotos und Notizen, Unterstützung für Zählerwechsel und eine Warnung bei auffälligen Werten
 - **Auswertung** mit Verbrauch seit der letzten Ablesung, Änderung zum Zeitraum davor, Tagesdurchschnitt und Jahresvergleich
+- **Vergleich mit dem Vorjahr** für dieselben Tage und eine Warnung bei ungewöhnlich hohem Verbrauch
+- **Import** älterer Ablesungen aus CSV-Dateien
 - **Export** von Ablesungen und Jahresberichten als CSV und PDF
 - **Nutzer** legen nur Administratoren an, auf Wunsch mit SSO über OpenID Connect
 - **Home Assistant** zeigt deine Zähler über MQTT von selbst an

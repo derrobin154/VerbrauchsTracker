@@ -74,9 +74,9 @@ func (s *Server) uploadPhoto(w http.ResponseWriter, r *http.Request) error {
 	full, thumb, err := imaging.Process(data)
 	switch {
 	case errors.Is(err, imaging.ErrFormat):
-		return apiError{http.StatusUnsupportedMediaType, "bad_image", "Only JPEG, PNG and WebP images are supported."}
+		return apiError{Status: http.StatusUnsupportedMediaType, Code: "bad_image", Message: "Only JPEG, PNG and WebP images are supported."}
 	case errors.Is(err, imaging.ErrTooLarge):
-		return apiError{http.StatusRequestEntityTooLarge, "too_large", "The image has too many pixels."}
+		return apiError{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Message: "The image has too many pixels."}
 	case err != nil:
 		return err
 	}

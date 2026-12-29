@@ -106,6 +106,7 @@ func (s *Server) routes() []route {
 		{"DELETE", "/api/v1/meters/{id}", data, s.deleteMeter},
 		{"GET", "/api/v1/meters/{id}/readings", data, s.listReadings},
 		{"POST", "/api/v1/meters/{id}/readings", data, s.createReading},
+		{"POST", "/api/v1/meters/{id}/readings/import", data, s.importReadings},
 		{"GET", "/api/v1/meters/{id}/years", data, s.meterYears},
 		{"PUT", "/api/v1/readings/{id}", data, s.updateReading},
 		{"DELETE", "/api/v1/readings/{id}", data, s.deleteReading},
@@ -140,7 +141,7 @@ func (s *Server) Handler() http.Handler {
 		}
 	}
 	csrf.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, r, apiError{http.StatusForbidden, "cross_origin", "Request from another site rejected."})
+		writeError(w, r, apiError{Status: http.StatusForbidden, Code: "cross_origin", Message: "Request from another site rejected."})
 	}))
 	return securityHeaders(csrf.Handler(mux))
 }
@@ -160,22 +161,23 @@ type apiError struct {
 	Status  int    `json:"-"`
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	Details any    `json:"details,omitempty"`
 }
 
 func (e apiError) Error() string { return e.Message }
 
 var (
-	errNotFound     = apiError{http.StatusNotFound, "not_found", "Not found."}
-	errUnauthorized = apiError{http.StatusUnauthorized, "unauthorized", "Sign in or send a valid API key."}
-	errForbidden    = apiError{http.StatusForbidden, "forbidden", "Not allowed."}
+	errNotFound     = apiError{Status: http.StatusNotFound, Code: "not_found", Message: "Not found."}
+	errUnauthorized = apiError{Status: http.StatusUnauthorized, Code: "unauthorized", Message: "Sign in or send a valid API key."}
+	errForbidden    = apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "Not allowed."}
 )
 
 func invalid(message string) error {
-	return apiError{http.StatusBadRequest, "invalid", message}
+	return apiError{Status: http.StatusBadRequest, Code: "invalid", Message: message}
 }
 
 func conflict(code, message string) error {
-	return apiError{http.StatusConflict, code, message}
+	return apiError{Status: http.StatusConflict, Code: code, Message: message}
 }
 
 func (s *Server) wrap(rt route) http.Handler {
@@ -205,10 +207,10 @@ func (s *Server) wrap(rt route) http.Handler {
 func authorize(p *principal, rt route) error {
 	if p.keyScope != "" {
 		if rt.access != data {
-			return apiError{http.StatusForbidden, "session_required", "API keys cannot be used here."}
+			return apiError{Status: http.StatusForbidden, Code: "session_required", Message: "API keys cannot be used here."}
 		}
 		if p.keyScope != "write" && rt.method != http.MethodGet {
-			return apiError{http.StatusForbidden, "read_only", "This API key may only read."}
+			return apiError{Status: http.StatusForbidden, Code: "read_only", Message: "This API key may only read."}
 		}
 	}
 	if rt.access == admin && p.user.Role != "admin" {
@@ -225,12 +227,12 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, pgx.ErrNoRows):
 		e = errNotFound
 	case errors.As(err, &tooLarge):
-		e = apiError{http.StatusRequestEntityTooLarge, "too_large", "The request is too large."}
+		e = apiError{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Message: "The request is too large."}
 	default:
 		if r.Context().Err() == nil {
 			slog.Error("request failed", "method", r.Method, "path", r.URL.Path, "error", err)
 		}
-		e = apiError{http.StatusInternalServerError, "internal", "Something went wrong."}
+		e = apiError{Status: http.StatusInternalServerError, Code: "internal", Message: "Something went wrong."}
 	}
 	writeJSON(w, e.Status, map[string]any{"error": e})
 }
@@ -314,7 +316,7 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) error {
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
 	if err := s.db.Ping(ctx); err != nil {
-		return apiError{http.StatusServiceUnavailable, "database", "The database is not reachable."}
+		return apiError{Status: http.StatusServiceUnavailable, Code: "database", Message: "The database is not reachable."}
 	}
 	return writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }

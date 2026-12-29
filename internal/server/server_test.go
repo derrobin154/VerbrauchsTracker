@@ -322,6 +322,85 @@ func TestReadings(t *testing.T) {
 	c.want(404, "GET", "/api/v1/meters/abc", nil)
 }
 
+func TestImport(t *testing.T) {
+	c := newApp(t).admin()
+	m := c.meter()
+	c.reading(m, "2026-01-01", 1000)
+	path := m + "/readings/import"
+	row := func(date string, value float64) object { return object{"date": date, "value": value} }
+
+	c.wantCode(400, "invalid", "POST", path, object{"readings": []object{}})
+	c.wantCode(400, "invalid", "POST", path, object{"readings": []object{row("2025-01-01", 1), row("2025-01-01", 2)}})
+	c.wantCode(400, "date_in_future", "POST", path, object{"readings": []object{row("2027-01-01", 1)}})
+	// The last value does not fit the stored reading, so none is stored.
+	c.wantCode(409, "lower_than_previous", "POST", path, object{"readings": []object{row("2025-11-01", 800), row("2025-12-01", 1100)}})
+	if n := len(c.want(200, "GET", m+"/readings", nil).([]any)); n != 1 {
+		t.Fatalf("%d readings after a refused import", n)
+	}
+
+	exchange := object{"date": "2025-11-01", "value": 9000.25, "new_start": 700, "note": " new meter "}
+	in := object{"readings": []object{row("2026-01-01", 5), row("2025-12-01", 900), exchange}}
+	if got := c.want(200, "POST", path, in).(object); got["imported"] != 2.0 || got["skipped"] != 1.0 {
+		t.Errorf("import: %v", got)
+	}
+	if got := c.want(200, "POST", path, in).(object); got["imported"] != 0.0 || got["skipped"] != 3.0 {
+		t.Errorf("again: %v", got)
+	}
+	list := c.want(200, "GET", m+"/readings", nil).([]any)
+	first := list[2].(object)
+	if len(list) != 3 || list[0].(object)["value"] != 1000.0 || first["value"] != 9000.25 || first["new_start"] != 700.0 || first["note"] != "new meter" {
+		t.Errorf("readings: %v", list)
+	}
+	c.want(200, "POST", path, object{"readings": []object{row("2026-02-01", 3)}, "confirm": true})
+	c.want(404, "POST", "/api/v1/meters/999/readings/import", in)
+}
+
+func TestHighConsumption(t *testing.T) {
+	c := newApp(t).admin()
+	m := c.meter()
+	if got := c.want(200, "GET", m, nil).(object); got["warn_pct"] != 50.0 {
+		t.Errorf("default: %v", got["warn_pct"])
+	}
+	c.reading(m, "2025-02-01", 0)
+	c.reading(m, "2025-03-01", 280)
+	c.reading(m, "2025-12-01", 3000)
+	c.reading(m, "2026-01-01", 3310)
+	c.reading(m, "2026-02-01", 3620)
+
+	// Twice as much as last February.
+	high := object{"date": "2026-03-01", "value": 4180, "warn_high": true}
+	c.wantCode(409, "high_consumption", "POST", m+"/readings", high)
+	details := c.want(409, "POST", m+"/readings", high).(object)["error"].(object)["details"].(object)
+	if details["consumption"] != 560.0 || details["usual"] != 280.0 {
+		t.Errorf("details: %v", details)
+	}
+	// Without the question it is stored, but marked.
+	r := c.reading(m, "2026-03-01", 4180)
+	if p := r["period"].(object); p["high"] != true || p["last_year"] != 280.0 || p["last_year_change"] != 280.0 || p["last_year_change_pct"] != 100.0 {
+		t.Errorf("period: %v", p)
+	}
+	c.wantCode(409, "date_taken", "POST", m+"/readings", high)
+	id := fmt.Sprintf("/api/v1/readings/%.0f", r["id"])
+	c.wantCode(409, "high_consumption", "PUT", id, high)
+	high["confirm"] = true
+	c.want(200, "PUT", id, high)
+
+	meter := object{"name": "Strom Haus", "kind": "electricity", "unit": "kWh", "interval": "monthly", "warn_pct": 0}
+	latest := func() any {
+		recent := c.want(200, "PUT", m, meter).(object)["recent"].([]any)
+		return recent[len(recent)-1].(object)["high"]
+	}
+	if latest() != false {
+		t.Error("the warning is off")
+	}
+	delete(meter, "warn_pct")
+	if got := c.want(200, "PUT", m, meter).(object); got["warn_pct"] != 0.0 {
+		t.Errorf("a client that does not know the setting changed it: %v", got["warn_pct"])
+	}
+	meter["warn_pct"] = -1
+	c.wantCode(400, "invalid", "PUT", m, meter)
+}
+
 func (c *client) upload(reading object, data []byte) (int, object) {
 	c.t.Helper()
 	var b bytes.Buffer

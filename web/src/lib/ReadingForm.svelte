@@ -76,7 +76,7 @@
     }
     busy = true
     try {
-      const body = { date, value: parsed, new_start: first, note, confirm: warning !== '' }
+      const body = { date, value: parsed, new_start: first, note, confirm: warning !== '', warn_high: true }
       const saved = id
         ? await put<Reading>(`/readings/${id}`, body)
         : await post<Reading>(`/meters/${meter.id}/readings`, body)
@@ -86,7 +86,13 @@
       busy = false
       if (e instanceof ApiError && e.code === 'lower_than_previous') warning = t('lowerThanPrevious')
       else if (e instanceof ApiError && e.code === 'higher_than_next') warning = t('higherThanNext')
-      else error = errorText(e)
+      else if (e instanceof ApiError && e.code === 'high_consumption' && e.details) {
+        const { consumption, usual } = e.details
+        warning = t('highConsumption', {
+          value: `${num(consumption)} ${meter.unit}`,
+          pct: num((consumption / usual - 1) * 100, 0),
+        })
+      } else error = errorText(e)
       return
     }
     try {

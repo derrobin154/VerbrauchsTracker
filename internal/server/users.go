@@ -165,7 +165,7 @@ func (in *userInput) validate() error {
 
 func checkPassword(p string) error {
 	if n := utf8.RuneCountInString(p); n < minPassword || len(p) > maxPassword {
-		return apiError{http.StatusBadRequest, "weak_password", "The password must have between 10 and 200 characters."}
+		return apiError{Status: http.StatusBadRequest, Code: "weak_password", Message: "The password must have between 10 and 200 characters."}
 	}
 	return nil
 }
@@ -271,7 +271,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	}
 	if !s.loginByIP.Take(ip) || !s.loginByUser.Take(userKey) {
 		w.Header().Set("Retry-After", "300")
-		return apiError{http.StatusTooManyRequests, "too_many_attempts", "Too many attempts. Try again in a few minutes."}
+		return apiError{Status: http.StatusTooManyRequests, Code: "too_many_attempts", Message: "Too many attempts. Try again in a few minutes."}
 	}
 	var id int64
 	var hash string
@@ -281,7 +281,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if !auth.CheckPassword(hash, in.Password) {
-		return apiError{http.StatusUnauthorized, "bad_credentials", "Username or password is wrong."}
+		return apiError{Status: http.StatusUnauthorized, Code: "bad_credentials", Message: "Username or password is wrong."}
 	}
 	s.loginByUser.Reset(userKey)
 	s.loginByIP.Forgive(ip)
@@ -350,10 +350,10 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) error {
 	// administrator has to set the first one.
 	key := "change|" + me.user.Username
 	if !s.loginByUser.Take(key) {
-		return apiError{http.StatusTooManyRequests, "too_many_attempts", "Too many attempts. Try again in a few minutes."}
+		return apiError{Status: http.StatusTooManyRequests, Code: "too_many_attempts", Message: "Too many attempts. Try again in a few minutes."}
 	}
 	if !auth.CheckPassword(hash, in.Current) {
-		return apiError{http.StatusBadRequest, "bad_credentials", "The current password is wrong."}
+		return apiError{Status: http.StatusBadRequest, Code: "bad_credentials", Message: "The current password is wrong."}
 	}
 	s.loginByUser.Reset(key)
 	newHash := auth.HashPassword(in.New)

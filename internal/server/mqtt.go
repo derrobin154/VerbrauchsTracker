@@ -156,9 +156,9 @@ func (s *Server) putMQTTSettings(w http.ResponseWriter, r *http.Request) error {
 		if err := tryMQTT(in); err != nil {
 			slog.Warn("MQTT broker refused the connection", "error", err)
 			if errors.Is(err, packets.ErrorRefusedBadUsernameOrPassword) || errors.Is(err, packets.ErrorRefusedNotAuthorised) {
-				return apiError{http.StatusBadRequest, "mqtt_refused", "The broker does not accept the username or password."}
+				return apiError{Status: http.StatusBadRequest, Code: "mqtt_refused", Message: "The broker does not accept the username or password."}
 			}
-			return apiError{http.StatusBadRequest, "mqtt_unreachable", "The broker could not be reached: " + err.Error()}
+			return apiError{Status: http.StatusBadRequest, Code: "mqtt_unreachable", Message: "The broker could not be reached: " + err.Error()}
 		}
 	}
 	raw, err := json.Marshal(in)
