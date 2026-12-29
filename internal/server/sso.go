@@ -119,7 +119,7 @@ func (s *Server) putSSOSettings(w http.ResponseWriter, r *http.Request) error {
 			return invalid("client_id is required.")
 		}
 		if _, err := s.sso.get(in.Issuer); err != nil {
-			return apiError{http.StatusBadRequest, "sso_unreachable", "The provider could not be loaded: " + err.Error()}
+			return apiError{Status: http.StatusBadRequest, Code: "sso_unreachable", Message: "The provider could not be loaded: " + err.Error()}
 		}
 	}
 	raw, err := json.Marshal(in)

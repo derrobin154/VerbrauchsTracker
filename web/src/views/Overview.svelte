@@ -27,6 +27,8 @@
   const archived = $derived((meters ?? []).filter((m) => m.archived))
   const due = $derived(active.filter((m) => m.due).length)
 
+  const high = $derived(active.filter((m) => m.recent.at(-1)?.high).length)
+
   function status(m: Meter): string {
     if (!m.next_due) return t('noReadings')
     if (!m.due) return t('nextDue', { date: day(m.next_due, 'short') })
@@ -56,7 +58,8 @@
     <div class="head">
       <div>
         <h1>{t('overview')}</h1>
-        <p class="muted">{due === 0 ? t('dueNone') : due === 1 ? t('dueOne') : t('dueMany', { n: due })}</p>
+        <p class="muted">{due === 0 ? t('dueNone') : due === 1 ? t('dueOne') : t('dueMany', { n: due })}
+          {high === 0 ? '' : high === 1 ? t('highOne') : t('highMany', { n: high })}</p>
       </div>
       <button onclick={() => (adding = true)}><Icon name="plus" />{t('addMeter')}</button>
     </div>
@@ -70,6 +73,7 @@
               <h2><a href="#/meters/{m.id}">{m.name}</a></h2>
               <p class="muted small">{[kindName(m.kind), m.location].filter(Boolean).join(', ')}</p>
             </div>
+            {#if latest?.high}<span class="badge due">{t('high')}</span>{/if}
             {#if m.due}<span class="badge due">{t('due')}</span>{/if}
           </div>
           {#if latest}
@@ -85,6 +89,12 @@
                 {/each}
               </svg>
             </div>
+            {#if latest.last_year_change !== null}
+              <p class="small year">
+                <span class="muted">{t('changeToLastYear')}</span>
+                <Change value={latest.last_year_change} pct={latest.last_year_change_pct} unit={m.unit} />
+              </p>
+            {/if}
           {:else}
             <p class="muted">{m.last_reading ? t('oneReading') : t('noReadings')}</p>
           {/if}
@@ -199,6 +209,17 @@
     align-items: flex-end;
     justify-content: space-between;
     gap: 1rem;
+  }
+  .figures svg {
+    flex: none;
+  }
+  .year {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 1rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--line);
   }
   .big {
     font-size: 1.75rem;

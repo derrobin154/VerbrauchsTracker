@@ -24,8 +24,11 @@
     location: start?.location ?? '',
     interval: start?.interval ?? 'monthly',
     color: start?.color ?? '',
+    warn_pct: start?.warn_pct ?? 50,
     archived: start?.archived ?? false,
   })
+  // Keeps a value that was set through the API.
+  const levels = [...new Set([25, 50, 100, form.warn_pct])].filter((n) => n > 0).sort((a, b) => a - b)
   let busy = $state(false)
   let error = $state('')
 
@@ -67,6 +70,14 @@
       >{t('interval')}<select bind:value={form.interval}>
         {#each intervals as i (i)}<option value={i}>{t(i)}</option>{/each}
       </select></label
+    >
+    <label
+      >{t('warnHigh')}<select bind:value={form.warn_pct}>
+        <option value={0}>{t('warnNever')}</option>
+        {#each levels as n (n)}<option value={n}>{t('warnAbove', { n })}</option>{/each}
+      </select>
+      {#if form.warn_pct > 0}<small>{t(kind === 'gas' || kind === 'heat' ? 'warnHintSeasonal' : 'warnHint')}</small
+        >{/if}</label
     >
     <div class="pair">
       <label

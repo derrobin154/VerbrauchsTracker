@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { del, get, type Meter, type Reading, type Year } from '../lib/api'
+  import { del, get, type Meter, type Period, type Reading, type Year } from '../lib/api'
   import BarChart, { type Bar } from '../lib/BarChart.svelte'
   import Change from '../lib/Change.svelte'
   import Confirm from '../lib/Confirm.svelte'
   import Dialog from '../lib/Dialog.svelte'
   import Icon from '../lib/Icon.svelte'
+  import ImportForm from '../lib/ImportForm.svelte'
   import MeterForm from '../lib/MeterForm.svelte'
   import ReadingForm from '../lib/ReadingForm.svelte'
   import { day, dayCount, errorText, kindName, locale, monthYear, num, signed, t } from '../lib/i18n.svelte'
@@ -16,8 +17,8 @@
   let readings = $state<Reading[]>([])
   let years = $state<Year[]>([])
   let error = $state('')
-  let view = $state<'periods' | 'years'>('periods')
-  let dialog = $state<'read' | 'edit' | 'delete' | null>(null)
+  let view = $state<'periods' | 'lastYear' | 'years'>('periods')
+  let dialog = $state<'read' | 'edit' | 'import' | 'delete' | null>(null)
   let editing = $state<Reading | null>(null)
   let removing = $state<Reading | null>(null)
   let photo = $state<{ id: number; date: string } | null>(null)
@@ -46,6 +47,9 @@
 
   const latest = $derived(readings[0]?.period)
   const unit = $derived(meter?.unit ?? '')
+  // For yearly readings the years already are this comparison.
+  const comparable = $derived(meter?.interval !== 'yearly' && readings.some((r) => r.period?.last_year != null))
+  const above = (p: Period) => num((p.consumption / p.usual! - 1) * 100, 0)
 
   const bars = $derived.by((): Bar[] => {
     if (view === 'years') {
@@ -67,15 +71,25 @@
       meter?.interval === 'weekly' ? day(p.to, 'short') : meter?.interval === 'yearly' ? p.to.slice(0, 4) : monthYear(p.to)
     return readings
       .flatMap((r) => (r.period ? [r.period] : []))
-      .slice(0, 24)
+      .slice(0, view === 'lastYear' ? 12 : 24)
       .reverse()
       .map((p) => ({
         label: label(p),
         value: p.consumption,
+        before: view === 'lastYear' ? p.last_year : undefined,
         details: [
           `${num(p.consumption)} ${unit}`,
           `${day(p.from, 'short')} – ${day(p.to)}`,
-          t('perDay', { value: `${num(p.per_day)} ${unit}` }),
+          ...(view === 'periods'
+            ? [t('perDay', { value: `${num(p.per_day)} ${unit}` })]
+            : p.last_year === null
+              ? [t('noLastYear')]
+              : [
+                  t('lastYearValue', { value: `${num(p.last_year)} ${unit}` }),
+                  `${signed(p.last_year_change!)} ${unit}` +
+                    (p.last_year_change_pct === null ? '' : ` (${signed(p.last_year_change_pct, 1)} %)`),
+                ]),
+          ...(p.high ? [t('moreThanUsual', { pct: above(p) })] : []),
         ],
       }))
   })
@@ -103,8 +117,23 @@
       </div>
     </div>
 
+    {#if latest?.high && !meter.archived}
+      <div class="warning high" role="status">
+        <Icon name="warning" />
+        <div>
+          <strong>{t('highTitle')}</strong>
+          <p>
+            {t(meter.kind === 'water' ? 'highText' : 'highTextOther', {
+              value: `${num(latest.consumption)} ${unit}`,
+              pct: above(latest),
+              usual: `${num(latest.usual!, latest.usual! >= 10 ? 0 : 2)} ${unit}`,
+            })}
+          </p>
+        </div>
+      </div>
+    {/if}
     {#if latest}
-      <dl class={['panel', { framed: meter.color }]} style:--frame={meter.color || null}>
+      <dl class={['panel', { framed: meter.color, four: comparable }]} style:--frame={meter.color || null}>
         <div>
           <dt>{t('lastPeriod')}</dt>
           <dd>{num(latest.consumption)} <span>{unit}</span></dd>
@@ -117,6 +146,21 @@
           </dd>
           <p>{latest.change_pct === null ? '' : signed(latest.change_pct, 1) + ' %'}</p>
         </div>
+        {#if comparable}
+          <div>
+            <dt>{t('changeToLastYear')}</dt>
+            <dd>
+              {#if latest.last_year_change === null}–{:else}{signed(latest.last_year_change)} <span>{unit}</span>{/if}
+            </dd>
+            <p>
+              {latest.last_year === null
+                ? t('noLastYear')
+                : latest.last_year_change_pct === null
+                  ? ''
+                  : signed(latest.last_year_change_pct, 1) + ' %'}
+            </p>
+          </div>
+        {/if}
         <div>
           <dt>{t('dailyAverage')}</dt>
           <dd>{num(latest.per_day)} <span>{unit}</span></dd>
@@ -128,13 +172,23 @@
           <h2>{t('consumption')}</h2>
           <div class="segments">
             <button aria-pressed={view === 'periods'} onclick={() => (view = 'periods')}>{t('periods')}</button>
+            {#if comparable}
+              <button aria-pressed={view === 'lastYear'} onclick={() => (view = 'lastYear')}>{t('lastYear')}</button>
+            {/if}
             <button aria-pressed={view === 'years'} onclick={() => (view = 'years')}>{t('years')}</button>
           </div>
         </div>
-        <BarChart {bars} title={t(view === 'years' ? 'chartYears' : 'chartPeriods', { unit })} />
+        <BarChart
+          {bars}
+          title={t(view === 'years' ? 'chartYears' : view === 'lastYear' ? 'chartLastYear' : 'chartPeriods', { unit })}
+          legend={view === 'lastYear' ? { before: t('lastYear'), now: t('thisYear') } : undefined}
+        />
       </section>
     {:else}
       <p class={['panel', 'muted', { framed: meter.color }]} style:--frame={meter.color || null}>{readings.length ? t('oneReading') : t('noReadings')}</p>
+    {/if}
+    {#if !readings.length}
+      <div><button onclick={() => (dialog = 'import')}><Icon name="upload" />{t('importTitle')}</button></div>
     {/if}
 
     {#if readings.length}
@@ -142,6 +196,7 @@
         <div class="head">
           <h2>{t('readings')}</h2>
           <div class="buttons">
+            <button onclick={() => (dialog = 'import')}><Icon name="upload" />{t('import')}</button>
             {#each ['csv', 'pdf'] as format (format)}
               <a
                 class="button"
@@ -161,6 +216,7 @@
               <th class="r">{t('consumption')}</th>
               <th class="r wide">{t('dailyAverage')}</th>
               <th class="r wide">{t('change')}</th>
+              {#if comparable}<th class="r wide">{t('changeToLastYear')}</th>{/if}
               <th></th>
             </tr>
           </thead>
@@ -171,6 +227,10 @@
                 <td class="r">{num(r.value, 4)}</td>
                 <td class="r">
                   {#if r.period}
+                    {#if r.period.high}
+                      {const label = $derived(t('moreThanUsual', { pct: above(r.period) }))}
+                      <span class="mark" role="img" aria-label={label} title={label}><Icon name="warning" /></span>
+                    {/if}
                     <strong>{num(r.period.consumption)}</strong>
                     <div class="narrow"><Change value={r.period.change} pct={null} /></div>
                   {:else}–{/if}
@@ -179,6 +239,14 @@
                 <td class="r wide"
                   >{#if r.period}<Change value={r.period.change} pct={r.period.change_pct} />{:else}–{/if}</td
                 >
+                {#if comparable}
+                  <td class="r wide"
+                    >{#if r.period}<Change
+                        value={r.period.last_year_change}
+                        pct={r.period.last_year_change_pct}
+                      />{:else}–{/if}</td
+                  >
+                {/if}
                 <td class="r edit">
                   <button class="icon" aria-label="{t('editReading')}, {day(r.date)}" onclick={() => (editing = r)}
                     ><Icon name="edit" /></button
@@ -187,7 +255,7 @@
               </tr>
               {#if r.photos.length || r.note || r.new_start !== null}
                 <tr>
-                  <td colspan="6" class="extra">
+                  <td colspan="7" class="extra">
                     {#if r.new_start !== null}
                       <p>{t('exchangedShort', { value: `${num(r.new_start, 4)} ${unit}` })}</p>
                     {/if}
@@ -215,6 +283,8 @@
     <ReadingForm {meter} onclose={() => (dialog = null)} onsaved={reload} />
   {:else if dialog === 'edit'}
     <MeterForm {meter} onclose={() => (dialog = null)} onsaved={reload} />
+  {:else if dialog === 'import'}
+    <ImportForm {meter} {readings} onclose={() => (dialog = null)} onsaved={reload} />
   {:else if dialog === 'delete'}
     <Confirm
       title={t('deleteMeter')}
@@ -279,6 +349,21 @@
     grid-template-columns: repeat(3, 1fr);
     gap: 1rem;
     margin: 0;
+  }
+  dl.four {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .high {
+    display: flex;
+    gap: 0.75rem;
+  }
+  .mark {
+    color: var(--warn-mark);
+  }
+  .mark :global(svg) {
+    width: 17px;
+    height: 17px;
+    vertical-align: -3px;
   }
   dt,
   dl p {
@@ -357,13 +442,15 @@
     .narrow {
       display: block;
     }
-    dl {
+    dl,
+    dl.four {
       grid-template-columns: 1fr 1fr;
     }
-    dl > :first-child {
+    dl:not(.four) > :first-child {
       grid-column: 1 / -1;
     }
     .head > .buttons {
+      flex-wrap: wrap;
       width: 100%;
     }
     .head > .buttons > * {

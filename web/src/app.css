@@ -15,6 +15,7 @@
   --danger: #b3261e;
   --warn-bg: #fdf1d8;
   --warn-text: #6b4700;
+  --warn-mark: #a86a00;
 }
 
 :root[data-theme='dark'] {
@@ -34,6 +35,7 @@
   --danger: #f28b82;
   --warn-bg: #3a2d10;
   --warn-text: #f3cf85;
+  --warn-mark: #f3cf85;
 }
 
 * {

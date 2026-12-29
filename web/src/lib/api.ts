@@ -22,6 +22,13 @@ export interface Period {
   change: number | null
   change_pct: number | null
   per_day_change_pct: number | null
+  /** Consumption in the same days one year earlier. */
+  last_year: number | null
+  last_year_change: number | null
+  last_year_change_pct: number | null
+  usual: number | null
+  /** Far more than usual, by the setting of the meter. */
+  high: boolean
 }
 
 export interface MeterInput {
@@ -33,6 +40,8 @@ export interface MeterInput {
   interval: Interval
   /** Frame color as #rrggbb, or empty for the default. */
   color: string
+  /** Percent above usual that count as high consumption, 0 for never. */
+  warn_pct: number
   archived: boolean
 }
 
@@ -118,6 +127,7 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    readonly details?: Record<string, number>,
   ) {
     super(message)
   }
@@ -147,7 +157,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (!response.ok) {
     const error = data?.error
     if (error?.code === 'unauthorized') onSignedOut()
-    throw new ApiError(response.status, error?.code ?? 'internal', error?.message ?? response.statusText)
+    throw new ApiError(response.status, error?.code ?? 'internal', error?.message ?? response.statusText, error?.details)
   }
   return data as T
 }

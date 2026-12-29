@@ -12,6 +12,8 @@ VerbrauchsTracker reminds you which meters to read, stores the readings with pho
 - **Meters** for electricity, gas, water, heat or anything else you count, read weekly, monthly, quarterly or yearly
 - **Readings** with photos and notes, support for exchanged meters, and a warning when a value looks wrong
 - **Evaluation** of the consumption since the last reading, the change to the period before, the daily average and whole years
+- **Comparison with last year** for the same days, and a warning when consumption is unusually high
+- **Import** of older readings from CSV files
 - **Export** of readings and yearly reports as CSV and PDF
 - **Users** created by administrators only, with optional single sign-on through OpenID Connect
 - **Home Assistant** shows your meters by itself through MQTT

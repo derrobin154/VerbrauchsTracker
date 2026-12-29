@@ -27,8 +27,11 @@ type meterInput struct {
 	Location string `json:"location"`
 	Interval string `json:"interval"`
 	// Color of the frame as #rrggbb, or empty for the default.
-	Color    string `json:"color"`
-	Archived bool   `json:"archived"`
+	Color string `json:"color"`
+	// WarnPct is how many percent above usual consumption counts as high, or 0
+	// for never. Without it a new meter gets the default and others keep theirs.
+	WarnPct  *int `json:"warn_pct"`
+	Archived bool `json:"archived"`
 }
 
 func (in *meterInput) validate() error {
@@ -52,8 +55,15 @@ func (in *meterInput) validate() error {
 	if in.Color != "" && !colorPattern.MatchString(in.Color) {
 		return invalid("color must have the form #rrggbb or be empty.")
 	}
+	if in.WarnPct != nil && (*in.WarnPct < 0 || *in.WarnPct > 1000) {
+		return invalid("warn_pct must be between 0 and 1000.")
+	}
 	return nil
 }
+
+// seasonal meters depend on the weather so much that only the same time last
+// year is a fair comparison.
+func seasonal(kind string) bool { return kind == "gas" || kind == "heat" }
 
 type meter struct {
 	ID int64 `json:"id"`
@@ -85,11 +95,26 @@ type period struct {
 	Change          *float64 `json:"change"`
 	ChangePct       *float64 `json:"change_pct"`
 	PerDayChangePct *float64 `json:"per_day_change_pct"`
+	// LastYear is the consumption in the same days one year earlier.
+	LastYear          *float64 `json:"last_year"`
+	LastYearChange    *float64 `json:"last_year_change"`
+	LastYearChangePct *float64 `json:"last_year_change_pct"`
+	// Usual is what would be normal, and High whether that is far exceeded.
+	Usual *float64 `json:"usual"`
+	High  bool     `json:"high"`
 }
 
-func toPeriod(p calc.Period) period {
-	return period{From: date(p.From), To: date(p.To), Days: p.Days, Consumption: p.Consumption, PerDay: p.PerDay,
-		Change: p.Change, ChangePct: p.ChangePct, PerDayChangePct: p.PerDayChange}
+func (m *meter) toPeriod(all []calc.Period, i int) period {
+	p := all[i]
+	out := period{From: date(p.From), To: date(p.To), Days: p.Days, Consumption: p.Consumption, PerDay: p.PerDay,
+		Change: p.Change, ChangePct: p.ChangePct, PerDayChangePct: p.PerDayChange,
+		LastYear: calc.LastYear(all, i), Usual: calc.Usual(all, i, seasonal(m.Kind))}
+	if out.LastYear != nil {
+		change := calc.Round(p.Consumption - *out.LastYear)
+		out.LastYearChange, out.LastYearChangePct = &change, calc.PercentChange(p.Consumption, *out.LastYear)
+	}
+	out.High = calc.High(p.Consumption, out.Usual, *m.WarnPct)
+	return out
 }
 
 type reading struct {
@@ -140,7 +165,7 @@ func (s *Server) today() time.Time {
 // loadMeters returns meters with their readings and figures, all of them if id
 // is 0.
 func (s *Server) loadMeters(ctx context.Context, id int64) ([]*meter, error) {
-	rows, err := s.db.Query(ctx, `SELECT id, name, kind, unit, serial, location, reading_interval, color, archived
+	rows, err := s.db.Query(ctx, `SELECT id, name, kind, unit, serial, location, reading_interval, color, warn_pct, archived
 		FROM meters WHERE $1 = 0 OR id = $1 ORDER BY archived, lower(name), id`, id)
 	if err != nil {
 		return nil, err
@@ -148,7 +173,7 @@ func (s *Server) loadMeters(ctx context.Context, id int64) ([]*meter, error) {
 	byID := map[int64]*meter{}
 	meters, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*meter, error) {
 		m := &meter{Recent: []period{}}
-		err := row.Scan(&m.ID, &m.Name, &m.Kind, &m.Unit, &m.Serial, &m.Location, &m.Interval, &m.Color, &m.Archived)
+		err := row.Scan(&m.ID, &m.Name, &m.Kind, &m.Unit, &m.Serial, &m.Location, &m.Interval, &m.Color, &m.WarnPct, &m.Archived)
 		byID[m.ID] = m
 		return m, err
 	})
@@ -196,12 +221,12 @@ func (m *meter) derive(today time.Time) {
 	m.NextDue = date(next)
 	m.Due = !m.Archived && !next.After(today)
 	periods := calc.Periods(m.series())
-	for i, p := range periods {
-		v := toPeriod(p)
+	for i := range periods {
+		v := m.toPeriod(periods, i)
 		m.readings[i+1].Period = &v
-	}
-	for _, p := range periods[max(0, len(periods)-12):] {
-		m.Recent = append(m.Recent, toPeriod(p))
+		if i >= len(periods)-12 {
+			m.Recent = append(m.Recent, v)
+		}
 	}
 }
 
@@ -250,9 +275,9 @@ func (s *Server) createMeter(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var id int64
-	if err := s.db.QueryRow(r.Context(), `INSERT INTO meters (name, kind, unit, serial, location, reading_interval, color, archived)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-		in.Name, in.Kind, in.Unit, in.Serial, in.Location, in.Interval, in.Color, in.Archived).Scan(&id); err != nil {
+	if err := s.db.QueryRow(r.Context(), `INSERT INTO meters (name, kind, unit, serial, location, reading_interval, color, archived, warn_pct)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, coalesce($9, 50)) RETURNING id`,
+		in.Name, in.Kind, in.Unit, in.Serial, in.Location, in.Interval, in.Color, in.Archived, in.WarnPct).Scan(&id); err != nil {
 		return err
 	}
 	return s.respondMeter(w, r, http.StatusCreated, id)
@@ -271,8 +296,8 @@ func (s *Server) updateMeter(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	tag, err := s.db.Exec(r.Context(), `UPDATE meters SET name = $2, kind = $3, unit = $4, serial = $5, location = $6,
-		reading_interval = $7, color = $8, archived = $9 WHERE id = $1`,
-		id, in.Name, in.Kind, in.Unit, in.Serial, in.Location, in.Interval, in.Color, in.Archived)
+		reading_interval = $7, color = $8, archived = $9, warn_pct = coalesce($10, warn_pct) WHERE id = $1`,
+		id, in.Name, in.Kind, in.Unit, in.Serial, in.Location, in.Interval, in.Color, in.Archived, in.WarnPct)
 	if err != nil {
 		return err
 	}
@@ -338,6 +363,9 @@ type readingInput struct {
 	// Confirm stores the reading although it is lower than the one before or
 	// higher than the one after.
 	Confirm bool `json:"confirm"`
+	// WarnHigh asks to refuse unusually high consumption unless confirmed. It
+	// is optional so that automated readings are never held up by it.
+	WarnHigh bool `json:"warn_high"`
 }
 
 const maxValue = 1e11
@@ -350,7 +378,7 @@ func (s *Server) parseReading(in *readingInput) (calc.Reading, error) {
 	}
 	// One day of slack covers users in a time zone ahead of the server.
 	if day.After(s.today().AddDate(0, 0, 1)) || day.Year() < 1900 {
-		return out, apiError{http.StatusBadRequest, "date_in_future", "The date must not be in the future."}
+		return out, apiError{Status: http.StatusBadRequest, Code: "date_in_future", Message: "The date must not be in the future."}
 	}
 	if in.Value == nil || *in.Value < 0 || *in.Value > maxValue {
 		return out, invalid("value must be a number of 0 or more.")
@@ -388,6 +416,51 @@ func checkPlausible(ctx context.Context, tx pgx.Tx, meterID, skip int64, in calc
 		return conflict("higher_than_next", fmt.Sprintf("The value is higher than the next reading (%s).", plain(*after)))
 	}
 	return nil
+}
+
+// highDetails lets the interface explain the warning.
+type highDetails struct {
+	Consumption float64 `json:"consumption"`
+	Usual       float64 `json:"usual"`
+}
+
+// checkHigh compares the consumption up to the new reading with what is usual.
+// skip is the reading that is being edited.
+func checkHigh(ctx context.Context, tx pgx.Tx, meterID, skip int64, in calc.Reading) error {
+	var kind string
+	var warnPct int
+	if err := tx.QueryRow(ctx, `SELECT kind, warn_pct FROM meters WHERE id = $1`, meterID).Scan(&kind, &warnPct); err != nil {
+		return err
+	}
+	stored, err := storedReadings(ctx, tx, meterID, skip)
+	if err != nil {
+		return err
+	}
+	periods := calc.Periods(calc.Insert(stored, in))
+	i := slices.IndexFunc(periods, func(p calc.Period) bool { return p.To.Equal(in.Date) })
+	if i < 0 {
+		return nil
+	}
+	usual := calc.Usual(periods, i, seasonal(kind))
+	if !calc.High(periods[i].Consumption, usual, warnPct) {
+		return nil
+	}
+	return apiError{Status: http.StatusConflict, Code: "high_consumption",
+		Message: fmt.Sprintf("The consumption is unusually high (%s instead of about %s).", plain(periods[i].Consumption), plain(*usual)),
+		Details: highDetails{periods[i].Consumption, *usual}}
+}
+
+func storedReadings(ctx context.Context, tx pgx.Tx, meterID, skip int64) ([]calc.Reading, error) {
+	rows, err := tx.Query(ctx, `SELECT read_on, value::float8, new_start::float8 FROM readings
+		WHERE meter_id = $1 AND id <> $2 ORDER BY read_on`, meterID, skip)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (calc.Reading, error) {
+		var r calc.Reading
+		err := row.Scan(&r.Date, &r.Value, &r.NewStart)
+		return r, err
+	})
 }
 
 func plain(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
@@ -436,6 +509,11 @@ func (s *Server) createReading(w http.ResponseWriter, r *http.Request) error {
 			if err := checkPlausible(r.Context(), tx, meterID, 0, v); err != nil {
 				return err
 			}
+			if in.WarnHigh {
+				if err := checkHigh(r.Context(), tx, meterID, 0, v); err != nil {
+					return err
+				}
+			}
 		}
 		return readingConflict(tx.QueryRow(r.Context(), `INSERT INTO readings (meter_id, read_on, value, new_start, note, created_by)
 			VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
@@ -469,6 +547,11 @@ func (s *Server) updateReading(w http.ResponseWriter, r *http.Request) error {
 		if !in.Confirm {
 			if err := checkPlausible(r.Context(), tx, meterID, id, v); err != nil {
 				return err
+			}
+			if in.WarnHigh {
+				if err := checkHigh(r.Context(), tx, meterID, id, v); err != nil {
+					return err
+				}
 			}
 		}
 		_, err := tx.Exec(r.Context(), `UPDATE readings SET read_on = $2, value = $3, new_start = $4, note = $5 WHERE id = $1`,

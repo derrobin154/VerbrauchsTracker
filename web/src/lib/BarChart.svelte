@@ -6,13 +6,15 @@
     details: string[]
     /** Drawn lighter because the figure is still incomplete. */
     faded?: boolean
+    /** A second bar on the left for comparison, null if unknown. */
+    before?: number | null
   }
 </script>
 
 <script lang="ts">
   import { num } from './i18n.svelte'
 
-  let { bars, title }: { bars: Bar[]; title: string } = $props()
+  let { bars, title, legend }: { bars: Bar[]; title: string; legend?: { before: string; now: string } } = $props()
 
   const height = 230
   const top = 14
@@ -29,8 +31,8 @@
   }
 
   const scale = $derived.by(() => {
-    const max = Math.max(0, ...bars.map((b) => b.value))
-    const min = Math.min(0, ...bars.map((b) => b.value))
+    const max = Math.max(0, ...bars.flatMap((b) => [b.value, b.before ?? 0]))
+    const min = Math.min(0, ...bars.flatMap((b) => [b.value, b.before ?? 0]))
     const size = max > min ? step(max - min) : 1
     const low = Math.floor(min / size) * size
     const high = Math.max(size, Math.ceil(max / size) * size)
@@ -40,13 +42,14 @@
   })
   const left = $derived(Math.max(...scale.ticks.map((v) => num(v).length)) * 7 + 10)
   const band = $derived((width - left - right) / bars.length)
-  const barWidth = $derived(Math.min(24, Math.max(2, band - 2)))
+  const paired = $derived(bars.some((b) => b.before !== undefined))
+  const barWidth = $derived(Math.min(paired ? 18 : 24, Math.max(2, paired ? (band - 6) / 2 : band - 2)))
   const center = (i: number) => left + band * (i + 0.5)
   // Keep the newest label and drop others until they fit.
   const every = $derived(Math.max(1, Math.ceil((Math.max(...bars.map((b) => b.label.length)) * 6.6 + 8) / band)))
 
-  function shape(value: number, i: number): string {
-    const x = center(i) - barWidth / 2
+  function shape(value: number, i: number, side: -1 | 0 | 1 = 0): string {
+    const x = center(i) - barWidth / 2 + side * (barWidth / 2 + 1)
     const base = scale.y(0)
     const end = scale.y(value)
     const r = Math.min(4, barWidth / 2, Math.abs(end - base))
@@ -69,7 +72,12 @@
 </script>
 
 <figure>
-  <figcaption>{title}</figcaption>
+  <figcaption>
+    {title}
+    {#if legend}
+      <span class="legend"><i class="faded"></i>{legend.before}<i></i>{legend.now}</span>
+    {/if}
+  </figcaption>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <div
     class="plot"
@@ -90,7 +98,10 @@
           <text x={left - 8} y={scale.y(tick)} dy="0.32em" text-anchor="end">{num(tick)}</text>
         {/each}
         {#each bars as bar, i (i)}
-          <path d={shape(bar.value, i)} class={{ faded: bar.faded, dim: active !== null && active !== i }} />
+          {#if bar.before != null}
+            <path d={shape(bar.before, i, -1)} class={{ faded: true, dim: active !== null && active !== i }} />
+          {/if}
+          <path d={shape(bar.value, i, paired ? 1 : 0)} class={{ faded: bar.faded, dim: active !== null && active !== i }} />
           {#if (bars.length - 1 - i) % every === 0}
             <text x={center(i)} y={height - 6} text-anchor="middle">{bar.label}</text>
           {/if}
@@ -112,9 +123,30 @@
     margin: 0;
   }
   figcaption {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.25rem 1rem;
     margin-bottom: 0.5rem;
     color: var(--muted);
     font-size: 0.875rem;
+  }
+  .legend {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+  .legend i {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: var(--data);
+  }
+  .legend i.faded {
+    background: var(--data-faded);
+  }
+  .legend i:last-of-type {
+    margin-left: 0.5rem;
   }
   .plot {
     position: relative;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1
+
+- Readings can be imported from CSV files, with a preview that points out mistakes
+- Consumption is compared with the same days last year, in the overview, the figures and a new chart
+- A warning appears when consumption is unusually high, with a threshold for each meter
+
 ## 1.1.0
 
 - Meters can have a frame color, which makes them easier to tell apart in the overview

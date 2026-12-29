@@ -72,10 +72,45 @@ paths:
       description: |
         Answers 409 with `lower_than_previous` or `higher_than_next` if the value
         does not fit its neighbours. Send `confirm: true` to store it anyway. A
-        second reading for the same day is refused with `date_taken`.
+        second reading for the same day is refused with `date_taken`. With
+        `warn_high: true`, consumption far above usual is answered with 409 and
+        `high_consumption` too, unless confirmed.
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ReadingInput" } } } }
       responses:
         "201": { $ref: "#/components/responses/Reading" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/meters/{id}/readings/import:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    post:
+      tags: [data]
+      summary: Add many readings at once, all or none
+      description: |
+        Days that already have a reading are skipped. Answers 409 with
+        `lower_than_previous` if the meter falls between two readings. Send
+        `confirm: true` to store them anyway.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [readings]
+              properties:
+                readings:
+                  type: array
+                  minItems: 1
+                  maxItems: 10000
+                  items:
+                    type: object
+                    required: [date, value]
+                    properties:
+                      date: { type: string, format: date }
+                      value: { type: number, minimum: 0 }
+                      new_start: { type: [number, "null"], description: As for a single reading }
+                      note: { type: string }
+                confirm: { type: boolean }
+      responses:
+        "200": { description: Numbers of stored and skipped readings, content: { application/json: { schema: { type: object, properties: { imported: { type: integer }, skipped: { type: integer } } } } } }
         default: { $ref: "#/components/responses/Error" }
   /api/v1/meters/{id}/years:
     parameters: [{ $ref: "#/components/parameters/id" }]
@@ -416,6 +451,7 @@ components:
         location: { type: string }
         interval: { type: string, enum: [weekly, monthly, quarterly, yearly] }
         color: { type: string, description: "Frame color as #rrggbb, or empty for the default", examples: ["#338ced"] }
+        warn_pct: { type: integer, minimum: 0, maximum: 1000, description: "Consumption this many percent above usual counts as high, 0 for never. If left out, a new meter gets 50 and others keep their value" }
         archived: { type: boolean }
     Meter:
       allOf:
@@ -440,7 +476,8 @@ components:
         value: { type: number, minimum: 0 }
         new_start: { type: [number, "null"], description: "Set when the meter was exchanged on this day: value is the final reading of the old meter, new_start the first of the new one" }
         note: { type: string }
-        confirm: { type: boolean, description: Store the value although it does not fit its neighbours }
+        confirm: { type: boolean, description: Store the value although it does not fit its neighbours or consumption is high }
+        warn_high: { type: boolean, description: Refuse unusually high consumption unless confirmed }
     Reading:
       type: object
       properties:
@@ -464,6 +501,11 @@ components:
         change: { type: [number, "null"], description: Difference to the preceding period }
         change_pct: { type: [number, "null"] }
         per_day_change_pct: { type: [number, "null"] }
+        last_year: { type: [number, "null"], description: "Consumption in the same days one year earlier, split by days if the readings were taken on others" }
+        last_year_change: { type: [number, "null"] }
+        last_year_change_pct: { type: [number, "null"] }
+        usual: { type: [number, "null"], description: "Estimate of normal consumption from last year and, except for gas and heat, up to twelve preceding periods" }
+        high: { type: boolean, description: Whether consumption exceeds usual by more than warn_pct }
     Year:
       type: object
       properties:
