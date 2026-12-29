@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 - Meters can have a frame color, which makes them easier to tell apart in the overview
 - Meters appear in Home Assistant by themselves, through an MQTT broker such as Mosquitto
