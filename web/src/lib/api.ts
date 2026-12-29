@@ -1,3 +1,4 @@
+export type CostMode = 'none' | 'price' | 'budget'
 export type Interval = 'weekly' | 'monthly' | 'quarterly' | 'yearly'
 
 export interface User {
@@ -29,6 +30,8 @@ export interface Period {
   usual: number | null
   /** Far more than usual, by the setting of the meter. */
   high: boolean
+  /** Euros, null without a price. */
+  cost: number | null
 }
 
 export interface MeterInput {
@@ -43,6 +46,27 @@ export interface MeterInput {
   /** Percent above usual that count as high consumption, 0 for never. */
   warn_pct: number
   archived: boolean
+  cost_mode: CostMode
+  unit_price: number
+  base_fee: number
+  payment: number
+  payments_per_year: number
+  billing_start: string
+}
+
+/** Expected cost of the current billing year, amounts in euros. */
+export interface Forecast {
+  from: string
+  to: string
+  until: string
+  consumption: number
+  cost: number
+  cost_so_far: number
+  payments: number
+  /** Positive if money has to be paid on top. */
+  difference: number
+  suggested_payment: number
+  basis: 'last_year' | 'average'
 }
 
 export interface Meter extends MeterInput {
@@ -51,6 +75,7 @@ export interface Meter extends MeterInput {
   next_due?: string
   due: boolean
   recent: Period[]
+  forecast: Forecast | null
 }
 
 export interface Reading {
@@ -72,6 +97,7 @@ export interface Year {
   complete: boolean
   change: number | null
   change_pct: number | null
+  cost: number | null
 }
 
 export interface MeterReport {

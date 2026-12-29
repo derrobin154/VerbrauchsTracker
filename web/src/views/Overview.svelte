@@ -4,7 +4,7 @@
   import Icon from '../lib/Icon.svelte'
   import MeterForm from '../lib/MeterForm.svelte'
   import ReadingForm from '../lib/ReadingForm.svelte'
-  import { day, errorText, kindName, num, t, today } from '../lib/i18n.svelte'
+  import { day, errorText, kindName, money, num, t, today } from '../lib/i18n.svelte'
   import { go } from '../lib/state.svelte'
 
   let meters = $state<Meter[] | null>(null)
@@ -80,6 +80,7 @@
             <div class="figures">
               <div>
                 <p class="big">{num(latest.consumption)} <span>{m.unit}</span></p>
+                {#if latest.cost !== null}<p class="cost">{money(latest.cost)}</p>{/if}
                 <p class="small"><Change value={latest.change} pct={latest.change_pct} unit={m.unit} /></p>
                 <p class="muted small">{day(latest.from, 'short')} – {day(latest.to)}</p>
               </div>
@@ -97,6 +98,14 @@
             {/if}
           {:else}
             <p class="muted">{m.last_reading ? t('oneReading') : t('noReadings')}</p>
+          {/if}
+          {#if m.forecast}
+            {const extra = $derived(m.forecast.difference > 0)}
+            <p>
+              <span class={['badge', { due: extra }]}
+                >{t(extra ? 'extraPayment' : 'credit', { value: money(Math.abs(m.forecast.difference), 0) })}</span
+              >
+            </p>
           {/if}
           <div class="foot">
             <span class="muted small">{m.last_reading ? status(m) : t(m.interval)}</span>
@@ -232,6 +241,9 @@
     font-size: 1rem;
     font-weight: 500;
     letter-spacing: 0;
+  }
+  .cost {
+    font-weight: 550;
   }
   rect {
     fill: var(--data-faded);

@@ -17,6 +17,8 @@ import (
 
 var intervals = []string{"weekly", "monthly", "quarterly", "yearly"}
 
+var costModes = []string{"none", "price", "budget"}
+
 var colorPattern = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 
 type meterInput struct {
@@ -32,6 +34,71 @@ type meterInput struct {
 	// for never. Without it a new meter gets the default and others keep theirs.
 	WarnPct  *int `json:"warn_pct"`
 	Archived bool `json:"archived"`
+	costInput
+}
+
+// costInput holds amounts in euros. Fields that the mode does not use are 0.
+type costInput struct {
+	// CostMode is none, price, or budget for a price with advance payments.
+	CostMode        string  `json:"cost_mode"`
+	UnitPrice       float64 `json:"unit_price"`
+	BaseFee         float64 `json:"base_fee"`
+	Payment         float64 `json:"payment"`
+	PaymentsPerYear int     `json:"payments_per_year"`
+	// BillingStart is the first day of any billing year, empty without budget.
+	BillingStart string `json:"billing_start"`
+}
+
+func (in *costInput) validate() error {
+	if in.CostMode == "" {
+		in.CostMode = "none"
+	}
+	if !slices.Contains(costModes, in.CostMode) {
+		return invalid("cost_mode must be one of " + strings.Join(costModes, ", ") + ".")
+	}
+	for _, f := range []struct {
+		v     float64
+		name  string
+		limit float64
+	}{{in.UnitPrice, "unit_price", 1e6}, {in.BaseFee, "base_fee", 1e6}, {in.Payment, "payment", 1e6}} {
+		if f.v < 0 || f.v > f.limit {
+			return invalid(f.name + " must be a number from 0 to 1000000.")
+		}
+	}
+	switch in.CostMode {
+	case "none":
+		*in = costInput{CostMode: "none", PaymentsPerYear: 12}
+	case "price":
+		*in = costInput{CostMode: "price", UnitPrice: in.UnitPrice, PaymentsPerYear: 12}
+	case "budget":
+		if in.PaymentsPerYear == 0 {
+			in.PaymentsPerYear = 12
+		}
+		if in.PaymentsPerYear < 1 || in.PaymentsPerYear > 12 {
+			return invalid("payments_per_year must be a number from 1 to 12.")
+		}
+		if t, err := time.Parse(time.DateOnly, in.BillingStart); err != nil || t.Year() < 1900 {
+			return invalid("billing_start must have the form YYYY-MM-DD.")
+		}
+	}
+	if in.CostMode != "none" && in.UnitPrice == 0 {
+		return invalid("unit_price must be greater than 0.")
+	}
+	return nil
+}
+
+func (in *costInput) tariff() calc.Tariff {
+	start, _ := time.Parse(time.DateOnly, in.BillingStart)
+	return calc.Tariff{UnitPrice: in.UnitPrice, BaseFee: in.BaseFee, Payment: in.Payment, Payments: in.PaymentsPerYear, Start: start}
+}
+
+// cost returns nil for a meter without a price.
+func (in *costInput) cost(consumption float64, days int) *float64 {
+	if in.CostMode == "none" {
+		return nil
+	}
+	v := in.tariff().Cost(consumption, days)
+	return &v
 }
 
 func (in *meterInput) validate() error {
@@ -58,7 +125,7 @@ func (in *meterInput) validate() error {
 	if in.WarnPct != nil && (*in.WarnPct < 0 || *in.WarnPct > 1000) {
 		return invalid("warn_pct must be between 0 and 1000.")
 	}
-	return nil
+	return in.costInput.validate()
 }
 
 // seasonal meters depend on the weather so much that only the same time last
@@ -74,6 +141,8 @@ type meter struct {
 	Due     bool   `json:"due"`
 	// Recent holds up to twelve of the latest periods, oldest first.
 	Recent []period `json:"recent"`
+	// Forecast is only set with advance payments and at least two readings.
+	Forecast *forecast `json:"forecast"`
 
 	readings []reading
 }
@@ -84,6 +153,36 @@ type readingRef struct {
 	// Base is what the next reading is compared with: the value, or the start
 	// value of the new meter after an exchange.
 	Base float64 `json:"base"`
+}
+
+type forecast struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+	// Until is the day up to which the cost is known, empty without a reading
+	// in this billing year.
+	Until            string  `json:"until"`
+	Consumption      float64 `json:"consumption"`
+	Cost             float64 `json:"cost"`
+	CostSoFar        float64 `json:"cost_so_far"`
+	Payments         float64 `json:"payments"`
+	Difference       float64 `json:"difference"`
+	SuggestedPayment float64 `json:"suggested_payment"`
+	Basis            string  `json:"basis"`
+}
+
+func toForecast(f *calc.Forecast) *forecast {
+	if f == nil {
+		return nil
+	}
+	out := &forecast{From: date(f.From), To: date(f.To), Consumption: f.Consumption, Cost: f.Cost, CostSoFar: f.CostSoFar,
+		Payments: f.Paid, Difference: f.Difference, SuggestedPayment: f.Suggested, Basis: "average"}
+	if !f.Until.IsZero() {
+		out.Until = date(f.Until)
+	}
+	if f.LastYear {
+		out.Basis = "last_year"
+	}
+	return out
 }
 
 type period struct {
@@ -102,13 +201,16 @@ type period struct {
 	// Usual is what would be normal, and High whether that is far exceeded.
 	Usual *float64 `json:"usual"`
 	High  bool     `json:"high"`
+	// Cost is nil for a meter without a price.
+	Cost *float64 `json:"cost"`
 }
 
 func (m *meter) toPeriod(all []calc.Period, i int) period {
 	p := all[i]
 	out := period{From: date(p.From), To: date(p.To), Days: p.Days, Consumption: p.Consumption, PerDay: p.PerDay,
 		Change: p.Change, ChangePct: p.ChangePct, PerDayChangePct: p.PerDayChange,
-		LastYear: calc.LastYear(all, i), Usual: calc.Usual(all, i, seasonal(m.Kind))}
+		LastYear: calc.LastYear(all, i), Usual: calc.Usual(all, i, seasonal(m.Kind)),
+		Cost: m.cost(p.Consumption, p.Days)}
 	if out.LastYear != nil {
 		change := calc.Round(p.Consumption - *out.LastYear)
 		out.LastYearChange, out.LastYearChangePct = &change, calc.PercentChange(p.Consumption, *out.LastYear)
@@ -165,7 +267,9 @@ func (s *Server) today() time.Time {
 // loadMeters returns meters with their readings and figures, all of them if id
 // is 0.
 func (s *Server) loadMeters(ctx context.Context, id int64) ([]*meter, error) {
-	rows, err := s.db.Query(ctx, `SELECT id, name, kind, unit, serial, location, reading_interval, color, warn_pct, archived
+	rows, err := s.db.Query(ctx, `SELECT id, name, kind, unit, serial, location, reading_interval, color, warn_pct, archived,
+			cost_mode, unit_price::float8, base_fee::float8, payment::float8, payments_per_year,
+			coalesce(to_char(billing_start, 'YYYY-MM-DD'), '')
 		FROM meters WHERE $1 = 0 OR id = $1 ORDER BY archived, lower(name), id`, id)
 	if err != nil {
 		return nil, err
@@ -173,7 +277,8 @@ func (s *Server) loadMeters(ctx context.Context, id int64) ([]*meter, error) {
 	byID := map[int64]*meter{}
 	meters, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*meter, error) {
 		m := &meter{Recent: []period{}}
-		err := row.Scan(&m.ID, &m.Name, &m.Kind, &m.Unit, &m.Serial, &m.Location, &m.Interval, &m.Color, &m.WarnPct, &m.Archived)
+		err := row.Scan(&m.ID, &m.Name, &m.Kind, &m.Unit, &m.Serial, &m.Location, &m.Interval, &m.Color, &m.WarnPct, &m.Archived,
+			&m.CostMode, &m.UnitPrice, &m.BaseFee, &m.Payment, &m.PaymentsPerYear, &m.BillingStart)
 		byID[m.ID] = m
 		return m, err
 	})
@@ -228,6 +333,9 @@ func (m *meter) derive(today time.Time) {
 			m.Recent = append(m.Recent, v)
 		}
 	}
+	if m.CostMode == "budget" && !m.Archived {
+		m.Forecast = toForecast(calc.NewForecast(m.series(), m.tariff(), today))
+	}
 }
 
 func (s *Server) loadMeter(r *http.Request) (*meter, error) {
@@ -275,9 +383,12 @@ func (s *Server) createMeter(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var id int64
-	if err := s.db.QueryRow(r.Context(), `INSERT INTO meters (name, kind, unit, serial, location, reading_interval, color, archived, warn_pct)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, coalesce($9, 50)) RETURNING id`,
-		in.Name, in.Kind, in.Unit, in.Serial, in.Location, in.Interval, in.Color, in.Archived, in.WarnPct).Scan(&id); err != nil {
+	if err := s.db.QueryRow(r.Context(), `INSERT INTO meters (name, kind, unit, serial, location, reading_interval, color, archived, warn_pct,
+			cost_mode, unit_price, base_fee, payment, payments_per_year, billing_start)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, coalesce($9, 50),
+			$10, $11, $12, $13, $14, nullif($15, '')::date) RETURNING id`,
+		in.Name, in.Kind, in.Unit, in.Serial, in.Location, in.Interval, in.Color, in.Archived, in.WarnPct,
+		in.CostMode, in.UnitPrice, in.BaseFee, in.Payment, in.PaymentsPerYear, in.BillingStart).Scan(&id); err != nil {
 		return err
 	}
 	return s.respondMeter(w, r, http.StatusCreated, id)
@@ -296,8 +407,11 @@ func (s *Server) updateMeter(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	tag, err := s.db.Exec(r.Context(), `UPDATE meters SET name = $2, kind = $3, unit = $4, serial = $5, location = $6,
-		reading_interval = $7, color = $8, archived = $9, warn_pct = coalesce($10, warn_pct) WHERE id = $1`,
-		id, in.Name, in.Kind, in.Unit, in.Serial, in.Location, in.Interval, in.Color, in.Archived, in.WarnPct)
+		reading_interval = $7, color = $8, archived = $9, warn_pct = coalesce($10, warn_pct),
+		cost_mode = $11, unit_price = $12, base_fee = $13, payment = $14, payments_per_year = $15,
+		billing_start = nullif($16, '')::date WHERE id = $1`,
+		id, in.Name, in.Kind, in.Unit, in.Serial, in.Location, in.Interval, in.Color, in.Archived, in.WarnPct,
+		in.CostMode, in.UnitPrice, in.BaseFee, in.Payment, in.PaymentsPerYear, in.BillingStart)
 	if err != nil {
 		return err
 	}
@@ -580,12 +694,15 @@ type year struct {
 	Complete    bool     `json:"complete"`
 	Change      *float64 `json:"change"`
 	ChangePct   *float64 `json:"change_pct"`
+	// Cost is nil for a meter without a price.
+	Cost *float64 `json:"cost"`
 }
 
-func toYears(in []calc.Year) []year {
+func (m *meter) years() []year {
+	in := calc.Years(m.series())
 	out := make([]year, len(in))
 	for i, y := range in {
-		out[i] = year(y)
+		out[i] = year{y.Year, y.Consumption, y.PerDay, y.DaysCovered, y.Complete, y.Change, y.ChangePct, m.cost(y.Consumption, y.DaysCovered)}
 	}
 	return out
 }
@@ -595,7 +712,7 @@ func (s *Server) meterYears(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return writeJSON(w, http.StatusOK, toYears(calc.Years(m.series())))
+	return writeJSON(w, http.StatusOK, m.years())
 }
 
 type meterReport struct {
@@ -623,7 +740,7 @@ func (s *Server) yearly(r *http.Request) ([]meterReport, int, error) {
 	}
 	out := []meterReport{}
 	for _, m := range meters {
-		years := toYears(calc.Years(m.series()))
+		years := m.years()
 		if only != 0 {
 			years = slices.DeleteFunc(years, func(y year) bool { return y.Year != only })
 		}

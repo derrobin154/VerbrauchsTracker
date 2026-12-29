@@ -13,6 +13,7 @@ VerbrauchsTracker zeigt dir, welche Zähler du ablesen solltest, speichert die S
 - **Ablesungen** mit Fotos und Notizen, Unterstützung für Zählerwechsel und eine Warnung bei auffälligen Werten
 - **Auswertung** mit Verbrauch seit der letzten Ablesung, Änderung zum Zeitraum davor, Tagesdurchschnitt und Jahresvergleich
 - **Vergleich mit dem Vorjahr** für dieselben Tage und eine Warnung bei ungewöhnlich hohem Verbrauch
+- **Kosten** mit Preis pro Einheit oder mit Abschlag und einer Prognose, ob eine Nachzahlung droht
 - **Import** älterer Ablesungen aus CSV-Dateien
 - **Export** von Ablesungen und Jahresberichten als CSV und PDF
 - **Nutzer** legen nur Administratoren an, auf Wunsch mit SSO über OpenID Connect

@@ -2,7 +2,7 @@
   import { get, type Meter, type MeterReport } from '../lib/api'
   import Change from '../lib/Change.svelte'
   import Icon from '../lib/Icon.svelte'
-  import { errorText, kindName, locale, num, t } from '../lib/i18n.svelte'
+  import { errorText, kindName, locale, money, num, t } from '../lib/i18n.svelte'
 
   let report = $state<MeterReport[] | null>(null)
   let meters = $state<Meter[]>([])
@@ -28,6 +28,7 @@
         .map((y) => ({ meter: m, y })),
     ),
   )
+  const priced = $derived(rows.some(({ y }) => y.cost !== null))
   load()
 
   function url(name: string, params: Record<string, string>) {
@@ -76,6 +77,7 @@
             <tr>
               <th>{t('meter')}</th>
               <th class="r">{t('consumption')}</th>
+              {#if priced}<th class="r wide">{t('costs')}</th>{/if}
               <th class="r wide">{t('dailyAverage')}</th>
               <th class="r">{t('change')}</th>
             </tr>
@@ -89,7 +91,8 @@
                     >{y.complete ? kindName(meter.kind) : t('incompleteDays', { n: y.days_covered })}</small
                   >
                 </td>
-                <td class="r nowrap"><strong>{num(y.consumption)}</strong> {meter.unit}</td>
+                <td class="r nowrap"><strong>{num(y.consumption)}</strong> {meter.unit}{#if y.cost !== null}<small class="narrow">{money(y.cost)}</small>{/if}</td>
+                {#if priced}<td class="r wide nowrap">{y.cost === null ? '–' : money(y.cost)}</td>{/if}
                 <td class="r wide">{num(y.per_day)} {meter.unit}</td>
                 <td class="r change"><Change value={y.change} pct={y.change_pct} /></td>
               </tr>
@@ -140,6 +143,9 @@
   td small {
     display: block;
   }
+  td .narrow {
+    display: none;
+  }
   .note {
     margin-top: 0.75rem;
     color: var(--muted);
@@ -154,6 +160,9 @@
   @media (max-width: 44rem) {
     .wide {
       display: none;
+    }
+    td .narrow {
+      display: block;
     }
     .filters {
       grid-template-columns: 1fr 1fr;

@@ -92,6 +92,40 @@ const texts = {
     '“{name}” will be deleted with all readings and photos. This cannot be undone.',
   ],
 
+  costs: ['Kosten', 'Costs'],
+  costNone: ['Keine Kosten', 'No costs'],
+  costPrice: ['Preis pro Einheit', 'Price per unit'],
+  costBudget: ['Preis und Abschlag', 'Price and advance payments'],
+  pricePer: ['Preis pro {unit}', 'Price per {unit}'],
+  gasPriceHint: [
+    'Steht auf der Rechnung ein Preis pro kWh, nimm ihn mal Brennwert mal Zustandszahl.',
+    'If your bill has a price per kWh, multiply it by the calorific value and the correction factor.',
+  ],
+  baseFee: ['Grundpreis im Monat', 'Base fee per month'],
+  payment: ['Abschlag', 'Advance payment'],
+  paymentsPerYear: ['Abschläge pro Jahr', 'Payments per year'],
+  billingStart: ['Beginn des Abrechnungsjahres', 'Start of the billing year'],
+  billingStartHint: [
+    'Steht auf der letzten Rechnung und wiederholt sich jedes Jahr.',
+    'Shown on your last bill, and repeats every year.',
+  ],
+  billingYear: ['Abrechnungsjahr {from} – {to}', 'Billing year {from} – {to}'],
+  extraPayment: ['Nachzahlung etwa {value}', 'About {value} to pay'],
+  credit: ['Guthaben etwa {value}', 'About {value} credit'],
+  expectedCost: ['Erwartete Kosten', 'Expected costs'],
+  costSoFar: ['davon {value} bis {date}', '{value} of it until {date}'],
+  paymentsSum: ['Abschläge', 'Advance payments'],
+  paymentsDetail: ['{n} × {value}', '{n} × {value}'],
+  suggested: ['Passend wäre ein Abschlag von {value}.', 'A payment of {value} would fit.'],
+  basisLastYear: [
+    'Die restlichen Tage sind nach deinem Verbrauch im Vorjahr geschätzt.',
+    'The remaining days are estimated from your consumption one year before.',
+  ],
+  basisAverage: [
+    'Die fehlenden Tage sind nach deinem Durchschnitt geschätzt. Mit Werten aus dem Vorjahr wird die Schätzung genauer.',
+    'The missing days are estimated from your average. The estimate improves with data from the year before.',
+  ],
+
   read: ['Ablesen', 'Add reading'],
   newReading: ['Neue Ablesung', 'New reading'],
   editReading: ['Ablesung bearbeiten', 'Edit reading'],
@@ -454,6 +488,15 @@ export function num(value: number, digits?: number): string {
   const max = digits ?? (Math.abs(value) >= 1000 ? 1 : Math.abs(value) >= 10 ? 2 : 3)
   return new Intl.NumberFormat(tag(), { maximumFractionDigits: max }).format(value)
 }
+
+/** An amount in euros, with cents unless told otherwise. */
+export const money = (value: number, digits = 2) =>
+  new Intl.NumberFormat(tag(), {
+    style: 'currency',
+    currency: 'EUR',
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(value)
 
 export const signed = (value: number, digits?: number) =>
   (value > 0 ? '+' : value < 0 ? '−' : '±') + num(Math.abs(value), digits)

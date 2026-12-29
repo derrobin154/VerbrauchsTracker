@@ -3,6 +3,7 @@ package server
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/derrobin154/VerbrauchsTracker/internal/export"
@@ -72,6 +73,10 @@ func (s *Server) exportReadings(w http.ResponseWriter, r *http.Request, format s
 			{Title: l.T("Notiz", "Note"), DataOnly: true},
 		},
 	}
+	costs := slices.ContainsFunc(meters, func(m *meter) bool { return m.CostMode != "none" })
+	if costs {
+		t.Columns = append(t.Columns, export.Column{Title: costTitle(l), Width: 22, Right: true})
+	}
 	switch {
 	case !from.IsZero() && !to.IsZero():
 		t.Subtitle = l.Date(from) + l.T(" bis ", " to ") + l.Date(to)
@@ -105,13 +110,30 @@ func (s *Server) exportReadings(w http.ResponseWriter, r *http.Request, format s
 			} else {
 				row = append(row, export.Text(""), export.Text(""), export.Text(""), export.Text(""), export.Text(""))
 			}
-			sec.Rows = append(sec.Rows, append(row, export.Text("  "+note), export.Text(v.Note)))
+			row = append(row, export.Text("  "+note), export.Text(v.Note))
+			if costs {
+				var cost *float64
+				if v.Period != nil {
+					cost = v.Period.Cost
+				}
+				row = append(row, costCell(cost))
+			}
+			sec.Rows = append(sec.Rows, row)
 		}
 		if len(sec.Rows) > 0 {
 			t.Sections = append(t.Sections, sec)
 		}
 	}
 	return send(w, &t, l.T("ablesungen", "readings")+"_"+date(s.today()), format)
+}
+
+func costTitle(l export.Lang) string { return l.T("Kosten €", "Cost €") }
+
+func costCell(v *float64) export.Cell {
+	if v == nil {
+		return export.Text("")
+	}
+	return export.Num(*v)
 }
 
 func (m *meter) describe(l export.Lang) string {
@@ -153,6 +175,12 @@ func (s *Server) exportYearly(w http.ResponseWriter, r *http.Request, format str
 			"If a reading was not taken exactly at New Year, the consumption is split between both years by days. "+
 				"The change to the previous year is only shown if both years are completely covered."),
 	}
+	costs := slices.ContainsFunc(report, func(m meterReport) bool {
+		return slices.ContainsFunc(m.Years, func(y year) bool { return y.Cost != nil })
+	})
+	if costs {
+		t.Columns = append(t.Columns, export.Column{Title: costTitle(l), Width: 24, Right: true})
+	}
 	if only != 0 {
 		t.Title = fmt.Sprintf("%s %d", l.T("Jahresbericht", "Annual report"), only)
 		t.Subtitle = l.T("Verbrauch je Zähler mit Vergleich zum Vorjahr", "Consumption per meter compared with the previous year")
@@ -166,9 +194,13 @@ func (s *Server) exportYearly(w http.ResponseWriter, r *http.Request, format str
 			if !y.Complete {
 				state = l.T("unvollständig", "incomplete")
 			}
-			sec.Rows = append(sec.Rows, []export.Cell{export.Text(m.Name), export.Text(kindName(m.Kind, l)), export.Text(m.Serial), export.Text(m.Unit),
+			row := []export.Cell{export.Text(m.Name), export.Text(kindName(m.Kind, l)), export.Text(m.Serial), export.Text(m.Unit),
 				export.Text(fmt.Sprint(y.Year)), export.Num(y.Consumption), export.Num(y.PerDay), export.Change(y.Change), export.Percent(y.ChangePct),
-				export.Num(float64(y.DaysCovered)), export.Text("  " + state), export.Text(state)})
+				export.Num(float64(y.DaysCovered)), export.Text("  " + state), export.Text(state)}
+			if costs {
+				row = append(row, costCell(y.Cost))
+			}
+			sec.Rows = append(sec.Rows, row)
 		}
 		t.Sections = append(t.Sections, sec)
 	}
