@@ -104,7 +104,7 @@
     </div>
 
     {#if latest}
-      <dl class="panel">
+      <dl class={['panel', { framed: meter.color }]} style:--frame={meter.color || null}>
         <div>
           <dt>{t('lastPeriod')}</dt>
           <dd>{num(latest.consumption)} <span>{unit}</span></dd>
@@ -134,7 +134,7 @@
         <BarChart {bars} title={t(view === 'years' ? 'chartYears' : 'chartPeriods', { unit })} />
       </section>
     {:else}
-      <p class="panel muted">{readings.length ? t('oneReading') : t('noReadings')}</p>
+      <p class={['panel', 'muted', { framed: meter.color }]} style:--frame={meter.color || null}>{readings.length ? t('oneReading') : t('noReadings')}</p>
     {/if}
 
     {#if readings.length}

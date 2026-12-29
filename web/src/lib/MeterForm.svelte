@@ -1,5 +1,6 @@
 <script lang="ts">
   import { post, put, type Interval, type Meter, type MeterInput } from './api'
+  import ColorPicker from './ColorPicker.svelte'
   import Dialog from './Dialog.svelte'
   import { errorText, t } from './i18n.svelte'
 
@@ -22,6 +23,7 @@
     serial: start?.serial ?? '',
     location: start?.location ?? '',
     interval: start?.interval ?? 'monthly',
+    color: start?.color ?? '',
     archived: start?.archived ?? false,
   })
   let busy = $state(false)
@@ -77,6 +79,7 @@
         /></label
       >
     </div>
+    <ColorPicker bind:value={form.color} />
     {#if start}
       <label class="check"
         ><input type="checkbox" bind:checked={form.archived} /><span

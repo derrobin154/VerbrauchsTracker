@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Meters can have a frame color, which makes them easier to tell apart in the overview
+
 ## 1.0.0
 
 First release.

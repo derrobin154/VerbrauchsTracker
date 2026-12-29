@@ -253,6 +253,11 @@ textarea:focus-visible {
   border-radius: 14px;
   background: var(--surface);
 }
+/* Same outer size as other panels, although the border is thicker. */
+.panel.framed {
+  padding: calc(1.25rem - 1px);
+  border: 2px solid var(--frame);
+}
 
 .head {
   display: flex;
