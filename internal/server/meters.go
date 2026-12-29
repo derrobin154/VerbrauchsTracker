@@ -118,6 +118,17 @@ func (m *meter) series() []calc.Reading {
 	return out
 }
 
+// total is the last reading as if the meter had never been exchanged. Until the
+// first exchange it equals the reading.
+func (m *meter) total() float64 {
+	last := len(m.readings) - 1
+	sum := m.readings[last].Value
+	for _, r := range m.readings[:last] {
+		sum += r.Value - r.calc().Base()
+	}
+	return calc.Round(sum)
+}
+
 func date(t time.Time) string { return t.Format(time.DateOnly) }
 
 // today is the current calendar day in the server's time zone.
