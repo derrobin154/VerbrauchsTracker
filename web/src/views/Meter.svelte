@@ -1,5 +1,6 @@
 <script lang="ts">
   import { del, get, type Meter, type Period, type Reading, type Year } from '../lib/api'
+  import Budget from '../lib/Budget.svelte'
   import BarChart, { type Bar } from '../lib/BarChart.svelte'
   import Change from '../lib/Change.svelte'
   import Confirm from '../lib/Confirm.svelte'
@@ -8,7 +9,7 @@
   import ImportForm from '../lib/ImportForm.svelte'
   import MeterForm from '../lib/MeterForm.svelte'
   import ReadingForm from '../lib/ReadingForm.svelte'
-  import { day, dayCount, errorText, kindName, locale, monthYear, num, signed, t } from '../lib/i18n.svelte'
+  import { day, dayCount, errorText, kindName, locale, money, monthYear, num, signed, t } from '../lib/i18n.svelte'
   import { go } from '../lib/state.svelte'
 
   let { id }: { id: number } = $props()
@@ -46,6 +47,7 @@
   }
 
   const latest = $derived(readings[0]?.period)
+  const priced = $derived(meter !== null && meter.cost_mode !== 'none')
   const unit = $derived(meter?.unit ?? '')
   // For yearly readings the years already are this comparison.
   const comparable = $derived(meter?.interval !== 'yearly' && readings.some((r) => r.period?.last_year != null))
@@ -63,6 +65,7 @@
           y.complete
             ? t('perDay', { value: `${num(y.per_day)} ${unit}` })
             : t('incompleteDays', { n: y.days_covered }),
+          ...(y.cost === null ? [] : [money(y.cost)]),
           ...(y.change === null ? [] : [`${signed(y.change)} ${unit}`]),
         ],
       }))
@@ -79,6 +82,7 @@
         before: view === 'lastYear' ? p.last_year : undefined,
         details: [
           `${num(p.consumption)} ${unit}`,
+          ...(p.cost === null ? [] : [money(p.cost)]),
           `${day(p.from, 'short')} – ${day(p.to)}`,
           ...(view === 'periods'
             ? [t('perDay', { value: `${num(p.per_day)} ${unit}` })]
@@ -137,6 +141,7 @@
         <div>
           <dt>{t('lastPeriod')}</dt>
           <dd>{num(latest.consumption)} <span>{unit}</span></dd>
+          {#if latest.cost !== null}<p class="cost">{money(latest.cost)}</p>{/if}
           <p>{day(latest.from, 'short')} – {day(latest.to)}, {dayCount(latest.days)}</p>
         </div>
         <div>
@@ -167,6 +172,7 @@
           <p>{latest.per_day_change_pct === null ? '' : signed(latest.per_day_change_pct, 1) + ' %'}</p>
         </div>
       </dl>
+      {#if meter.forecast}<Budget {meter} />{/if}
       <section class="panel">
         <div class="head chart-head">
           <h2>{t('consumption')}</h2>
@@ -214,6 +220,7 @@
               <th>{t('date')}</th>
               <th class="r">{t('value')}</th>
               <th class="r">{t('consumption')}</th>
+              {#if priced}<th class="r wide">{t('costs')}</th>{/if}
               <th class="r wide">{t('dailyAverage')}</th>
               <th class="r wide">{t('change')}</th>
               {#if comparable}<th class="r wide">{t('changeToLastYear')}</th>{/if}
@@ -232,9 +239,11 @@
                       <span class="mark" role="img" aria-label={label} title={label}><Icon name="warning" /></span>
                     {/if}
                     <strong>{num(r.period.consumption)}</strong>
+                    {#if r.period.cost !== null}<div class="narrow">{money(r.period.cost)}</div>{/if}
                     <div class="narrow"><Change value={r.period.change} pct={null} /></div>
                   {:else}–{/if}
                 </td>
+                {#if priced}<td class="r wide">{r.period?.cost == null ? '–' : money(r.period.cost)}</td>{/if}
                 <td class="r wide">{r.period ? num(r.period.per_day) : '–'}</td>
                 <td class="r wide"
                   >{#if r.period}<Change value={r.period.change} pct={r.period.change_pct} />{:else}–{/if}</td
@@ -255,7 +264,7 @@
               </tr>
               {#if r.photos.length || r.note || r.new_start !== null}
                 <tr>
-                  <td colspan="7" class="extra">
+                  <td colspan="8" class="extra">
                     {#if r.new_start !== null}
                       <p>{t('exchangedShort', { value: `${num(r.new_start, 4)} ${unit}` })}</p>
                     {/if}
@@ -381,6 +390,11 @@
     font-size: 0.9375rem;
     font-weight: 500;
     letter-spacing: 0;
+  }
+  dl .cost {
+    color: var(--text);
+    font-size: 1rem;
+    font-weight: 550;
   }
   .chart-head {
     margin-bottom: 0.75rem;

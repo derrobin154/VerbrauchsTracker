@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.2
+
+- Meters can have a price per unit, and consumption then shows its cost, also in reports and exports
+- With a base fee and advance payments, the app estimates whether money has to be paid on top or comes back
+
 ## 1.1.1
 
 - Readings can be imported from CSV files, with a preview that points out mistakes

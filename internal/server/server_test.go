@@ -285,6 +285,60 @@ func TestMeterColor(t *testing.T) {
 	}
 }
 
+func TestMeterCosts(t *testing.T) {
+	c := newApp(t).admin()
+	m := c.meter()
+	c.reading(m, "2026-01-01", 1000)
+	c.reading(m, "2026-02-01", 1310)
+	get := func() object { return c.want(200, "GET", m, nil).(object) }
+	cost := func(o object) any { return o["recent"].([]any)[0].(object)["cost"] }
+	if got := get(); got["cost_mode"] != "none" || cost(got) != nil || got["forecast"] != nil {
+		t.Errorf("default: %v", got)
+	}
+
+	in := object{"name": "Strom", "kind": "electricity", "unit": "kWh", "interval": "monthly", "cost_mode": "price"}
+	c.wantCode(400, "invalid", "PUT", m, in) // no price
+	in["unit_price"], in["base_fee"] = 0.3, 10
+	c.want(200, "PUT", m, in)
+	if got := get(); cost(got) != 93.0 || got["base_fee"] != 0.0 || got["forecast"] != nil {
+		t.Errorf("price: %v", got)
+	}
+
+	in["cost_mode"], in["payment"] = "budget", 100
+	c.wantCode(400, "invalid", "PUT", m, in) // no start
+	in["billing_start"] = "2025-01-01"
+	in["payments_per_year"] = 13
+	c.wantCode(400, "invalid", "PUT", m, in)
+	in["payments_per_year"] = 11
+	c.want(200, "PUT", m, in)
+	got := get()
+	f := got["forecast"].(object)
+	if cost(got) != 103.19 || f["cost"] != 1215.0 || f["payments"] != 1100.0 || f["difference"] != 115.0 || f["to"] != "2026-12-31" || f["basis"] != "average" {
+		t.Errorf("budget: %v", got)
+	}
+	if y := c.want(200, "GET", m+"/years", nil).([]any)[0].(object); y["cost"] != 103.19 {
+		t.Errorf("year: %v", y)
+	}
+	for _, p := range []string{"readings", "yearly"} {
+		_, _, data := c.send("GET", "/api/v1/export/"+p+".csv?lang=de", nil, nil)
+		if !bytes.Contains(data, []byte(";Kosten €\r\n")) || !bytes.Contains(data, []byte(";103,19\r\n")) {
+			t.Errorf("%s: %s", p, data)
+		}
+		if status, _, _ := c.send("GET", "/api/v1/export/"+p+".pdf", nil, nil); status != 200 {
+			t.Errorf("%s.pdf: %d", p, status)
+		}
+	}
+
+	in["archived"] = true
+	if got := c.want(200, "PUT", m, in).(object); got["forecast"] != nil {
+		t.Errorf("archived: %v", got)
+	}
+	delete(in, "cost_mode")
+	if got := c.want(200, "PUT", m, in).(object); got["cost_mode"] != "none" || got["billing_start"] != "" || cost(got) != nil {
+		t.Errorf("removed: %v", got)
+	}
+}
+
 func TestReadings(t *testing.T) {
 	c := newApp(t).admin()
 	c.wantCode(400, "invalid", "POST", "/api/v1/meters", object{"name": "x", "kind": "gas", "unit": "m³", "interval": "daily"})

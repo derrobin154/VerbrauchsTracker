@@ -452,6 +452,12 @@ components:
         interval: { type: string, enum: [weekly, monthly, quarterly, yearly] }
         color: { type: string, description: "Frame color as #rrggbb, or empty for the default", examples: ["#338ced"] }
         warn_pct: { type: integer, minimum: 0, maximum: 1000, description: "Consumption this many percent above usual counts as high, 0 for never. If left out, a new meter gets 50 and others keep their value" }
+        cost_mode: { type: string, enum: [none, price, budget], default: none, description: "No costs, a price per unit, or a price with advance payments" }
+        unit_price: { type: number, minimum: 0, description: Euros per unit }
+        base_fee: { type: number, minimum: 0, description: "Euros per month, only with budget" }
+        payment: { type: number, minimum: 0, description: "One advance payment in euros, only with budget" }
+        payments_per_year: { type: integer, minimum: 1, maximum: 12, default: 12, description: Only with budget }
+        billing_start: { type: string, description: "First day of any billing year as YYYY-MM-DD, required with budget and empty otherwise" }
         archived: { type: boolean }
     Meter:
       allOf:
@@ -468,6 +474,7 @@ components:
             next_due: { type: string, format: date, description: Missing until the first reading }
             due: { type: boolean }
             recent: { type: array, description: "Up to twelve periods, oldest first", items: { $ref: "#/components/schemas/Period" } }
+            forecast: { oneOf: [{ $ref: "#/components/schemas/Forecast" }, { type: "null" }], description: Only with budget and at least two readings }
     ReadingInput:
       type: object
       required: [date, value]
@@ -506,6 +513,7 @@ components:
         last_year_change_pct: { type: [number, "null"] }
         usual: { type: [number, "null"], description: "Estimate of normal consumption from last year and, except for gas and heat, up to twelve preceding periods" }
         high: { type: boolean, description: Whether consumption exceeds usual by more than warn_pct }
+        cost: { type: [number, "null"], description: "Euros including the base fee, null without a price" }
     Year:
       type: object
       properties:
@@ -516,6 +524,21 @@ components:
         complete: { type: boolean, description: At most 7 days of the year lack data }
         change: { type: [number, "null"], description: Only if this and the previous year are complete }
         change_pct: { type: [number, "null"] }
+        cost: { type: [number, "null"], description: "Euros including the base fee, null without a price" }
+    Forecast:
+      type: object
+      description: "Expected cost of the current billing year, amounts in euros"
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        until: { type: string, description: "Last reading, empty if there is none in this billing year" }
+        consumption: { type: number }
+        cost: { type: number }
+        cost_so_far: { type: number }
+        payments: { type: number, description: All advance payments of the year }
+        difference: { type: number, description: "Cost minus payments, positive if money has to be paid on top" }
+        suggested_payment: { type: number, description: Payment that would cover the cost }
+        basis: { type: string, enum: [last_year, average], description: How the remaining days are estimated }
     UserInput:
       type: object
       required: [username, role]

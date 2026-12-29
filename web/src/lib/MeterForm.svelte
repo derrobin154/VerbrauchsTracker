@@ -1,14 +1,19 @@
 <script lang="ts">
-  import { post, put, type Interval, type Meter, type MeterInput } from './api'
+  import { post, put, type CostMode, type Interval, type Meter, type MeterInput } from './api'
   import ColorPicker from './ColorPicker.svelte'
   import Dialog from './Dialog.svelte'
-  import { errorText, t } from './i18n.svelte'
+  import { errorText, inputNumber, parseNumber, t } from './i18n.svelte'
 
   let { meter, onclose, onsaved }: { meter?: Meter; onclose: () => void; onsaved: (m: Meter) => void } = $props()
 
   const kinds = ['electricity', 'gas', 'water', 'heat'] as const
   const units: Record<string, string> = { electricity: 'kWh', gas: 'm³', water: 'm³', heat: 'kWh' }
   const intervals: Interval[] = ['weekly', 'monthly', 'quarterly', 'yearly']
+  const costModes: [CostMode, 'costNone' | 'costPrice' | 'costBudget'][] = [
+    ['none', 'costNone'],
+    ['price', 'costPrice'],
+    ['budget', 'costBudget'],
+  ]
   const known = (kind: string) => (kinds as readonly string[]).includes(kind)
 
   // The form edits a copy, so later changes of the property do not matter.
@@ -26,9 +31,20 @@
     color: start?.color ?? '',
     warn_pct: start?.warn_pct ?? 50,
     archived: start?.archived ?? false,
+    cost_mode: start?.cost_mode ?? 'none',
+    unit_price: 0,
+    base_fee: 0,
+    payment: 0,
+    payments_per_year: start?.payments_per_year ?? 12,
+    billing_start: start?.billing_start ?? '',
   })
   // Keeps a value that was set through the API.
   const levels = [...new Set([25, 50, 100, form.warn_pct])].filter((n) => n > 0).sort((a, b) => a - b)
+  // Amounts are kept as typed, an empty field stands for a stored 0.
+  const typed = (value?: number) => (value ? inputNumber(value) : '')
+  let price = $state(typed(start?.unit_price))
+  let baseFee = $state(typed(start?.base_fee))
+  let payment = $state(typed(start?.payment))
   let busy = $state(false)
   let error = $state('')
 
@@ -39,9 +55,17 @@
 
   async function submit(e: SubmitEvent) {
     e.preventDefault()
-    busy = true
     error = ''
     const body = { ...form, kind: kind === 'custom' ? customKind : kind }
+    if (form.cost_mode !== 'none') {
+      const amounts = [price, ...(form.cost_mode === 'budget' ? [baseFee || '0', payment] : ['0', '0'])].map(parseNumber)
+      if (amounts.includes(null)) {
+        error = t('badNumber')
+        return
+      }
+      ;[body.unit_price, body.base_fee, body.payment] = amounts as number[]
+    }
+    busy = true
     try {
       onsaved(start ? await put<Meter>(`/meters/${start.id}`, body) : await post<Meter>('/meters', body))
     } catch (e) {
@@ -90,6 +114,51 @@
         /></label
       >
     </div>
+    <label
+      >{t('costs')}<select bind:value={form.cost_mode}>
+        {#each costModes as [mode, label] (mode)}<option value={mode}>{t(label)}</option>{/each}
+      </select></label
+    >
+    {#if form.cost_mode !== 'none'}
+      <div class={{ pair: form.cost_mode === 'budget' }}>
+        <label
+          >{t('pricePer', { unit: form.unit })}<span class="unit"
+            ><input bind:value={price} required inputmode="decimal" autocomplete="off" />€</span
+          ></label
+        >
+        {#if form.cost_mode === 'budget'}
+          <label
+            >{t('baseFee')}<span class="unit"
+              ><input bind:value={baseFee} inputmode="decimal" autocomplete="off" placeholder="0" />€</span
+            ></label
+          >
+        {/if}
+      </div>
+      {#if kind === 'gas' && form.unit === 'm³'}<small class="hint">{t('gasPriceHint')}</small>{/if}
+    {/if}
+    {#if form.cost_mode === 'budget'}
+      <div class="pair">
+        <label
+          >{t('payment')}<span class="unit"
+            ><input bind:value={payment} required inputmode="decimal" autocomplete="off" />€</span
+          ></label
+        >
+        <label
+          >{t('paymentsPerYear')}<input
+            type="number"
+            bind:value={form.payments_per_year}
+            required
+            min="1"
+            max="12"
+          /></label
+        >
+      </div>
+      <label
+        >{t('billingStart')}<input type="date" bind:value={form.billing_start} required min="1900-01-01" /><small
+          >{t('billingStartHint')}</small
+        ></label
+      >
+    {/if}
     <ColorPicker bind:value={form.color} />
     {#if start}
       <label class="check"
@@ -105,3 +174,9 @@
     </div>
   </form>
 </Dialog>
+
+<style>
+  .hint {
+    margin-top: -0.625rem;
+  }
+</style>

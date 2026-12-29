@@ -13,6 +13,7 @@ VerbrauchsTracker reminds you which meters to read, stores the readings with pho
 - **Readings** with photos and notes, support for exchanged meters, and a warning when a value looks wrong
 - **Evaluation** of the consumption since the last reading, the change to the period before, the daily average and whole years
 - **Comparison with last year** for the same days, and a warning when consumption is unusually high
+- **Costs** with a price per unit, or with advance payments and a forecast of what the yearly bill leaves to pay
 - **Import** of older readings from CSV files
 - **Export** of readings and yearly reports as CSV and PDF
 - **Users** created by administrators only, with optional single sign-on through OpenID Connect
