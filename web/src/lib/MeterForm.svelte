@@ -2,7 +2,7 @@
   import { post, put, type CostMode, type Interval, type Meter, type MeterInput } from './api'
   import ColorPicker from './ColorPicker.svelte'
   import Dialog from './Dialog.svelte'
-  import { errorText, inputNumber, parseNumber, t } from './i18n.svelte'
+  import { errorText, inputNumber, num, parseNumber, t } from './i18n.svelte'
 
   let { meter, onclose, onsaved }: { meter?: Meter; onclose: () => void; onsaved: (m: Meter) => void } = $props()
 
@@ -40,9 +40,11 @@
   })
   // Keeps a value that was set through the API.
   const levels = [...new Set([25, 50, 100, form.warn_pct])].filter((n) => n > 0).sort((a, b) => a - b)
-  // Amounts are kept as typed, an empty field stands for a stored 0.
+  // Amounts are kept as typed, an empty field stands for a stored 0. The price
+  // is typed in cents, as on bills, but stored in euros with six decimals.
   const typed = (value?: number) => (value ? inputNumber(value) : '')
-  let price = $state(typed(start?.unit_price))
+  let price = $state(typed(Number(((start?.unit_price ?? 0) * 100).toFixed(4))))
+  const cents = $derived(parseNumber(price))
   let baseFee = $state(typed(start?.base_fee))
   let payment = $state(typed(start?.payment))
   let busy = $state(false)
@@ -64,6 +66,7 @@
         return
       }
       ;[body.unit_price, body.base_fee, body.payment] = amounts as number[]
+      body.unit_price = Number((body.unit_price / 100).toFixed(6))
     }
     busy = true
     try {
@@ -123,7 +126,7 @@
       <div class={{ pair: form.cost_mode === 'budget' }}>
         <label
           >{t('pricePer', { unit: form.unit })}<span class="unit"
-            ><input bind:value={price} required inputmode="decimal" autocomplete="off" />€</span
+            ><input bind:value={price} required inputmode="decimal" autocomplete="off" />ct</span
           ></label
         >
         {#if form.cost_mode === 'budget'}
@@ -134,6 +137,9 @@
           >
         {/if}
       </div>
+      {#if cents}
+        <small class="hint">{t('inEuros', { cents: num(cents, 4), euros: num(cents / 100, 6), unit: form.unit })}</small>
+      {/if}
       {#if kind === 'gas' && form.unit === 'm³'}<small class="hint">{t('gasPriceHint')}</small>{/if}
     {/if}
     {#if form.cost_mode === 'budget'}

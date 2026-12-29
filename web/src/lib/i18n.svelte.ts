@@ -101,6 +101,7 @@ const texts = {
     'Steht auf der Rechnung ein Preis pro kWh, nimm ihn mal Brennwert mal Zustandszahl.',
     'If your bill has a price per kWh, multiply it by the calorific value and the correction factor.',
   ],
+  inEuros: ['{cents} ct sind {euros} € pro {unit}.', '{cents} ct is €{euros} per {unit}.'],
   baseFee: ['Grundpreis im Monat', 'Base fee per month'],
   payment: ['Abschlag', 'Advance payment'],
   paymentsPerYear: ['Abschläge pro Jahr', 'Payments per year'],
