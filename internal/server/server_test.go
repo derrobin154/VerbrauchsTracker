@@ -261,6 +261,30 @@ func TestAPIKeys(t *testing.T) {
 	write.want(401, "GET", meter, nil)
 }
 
+func TestMeterColor(t *testing.T) {
+	c := newApp(t).admin()
+	m := c.meter()
+	if got := c.want(200, "GET", m, nil).(object); got["color"] != "" {
+		t.Errorf("default color: %v", got["color"])
+	}
+	in := object{"name": "Gas", "kind": "gas", "unit": "m³", "interval": "monthly", "color": "#E5484D"}
+	if got := c.want(201, "POST", "/api/v1/meters", in).(object); got["color"] != "#e5484d" {
+		t.Errorf("created with color: %v", got["color"])
+	}
+	c.want(200, "PUT", m, in)
+	if got := c.want(200, "GET", m, nil).(object); got["color"] != "#e5484d" {
+		t.Errorf("changed color: %v", got["color"])
+	}
+	for _, bad := range []string{"red", "#fff", "#12345g", "#e5484d;x"} {
+		in["color"] = bad
+		c.wantCode(400, "invalid", "PUT", m, in)
+	}
+	in["color"] = ""
+	if got := c.want(200, "PUT", m, in).(object); got["color"] != "" {
+		t.Errorf("removed color: %v", got["color"])
+	}
+}
+
 func TestReadings(t *testing.T) {
 	c := newApp(t).admin()
 	c.wantCode(400, "invalid", "POST", "/api/v1/meters", object{"name": "x", "kind": "gas", "unit": "m³", "interval": "daily"})
