@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +17,8 @@ import (
 
 var intervals = []string{"weekly", "monthly", "quarterly", "yearly"}
 
+var colorPattern = regexp.MustCompile(`^#[0-9a-f]{6}$`)
+
 type meterInput struct {
 	Name     string `json:"name"`
 	Kind     string `json:"kind"`
@@ -23,6 +26,8 @@ type meterInput struct {
 	Serial   string `json:"serial"`
 	Location string `json:"location"`
 	Interval string `json:"interval"`
+	// Color of the frame as #rrggbb, or empty for the default.
+	Color    string `json:"color"`
 	Archived bool   `json:"archived"`
 }
 
@@ -42,6 +47,10 @@ func (in *meterInput) validate() error {
 	}
 	if !slices.Contains(intervals, in.Interval) {
 		return invalid("interval must be one of " + strings.Join(intervals, ", ") + ".")
+	}
+	in.Color = strings.ToLower(strings.TrimSpace(in.Color))
+	if in.Color != "" && !colorPattern.MatchString(in.Color) {
+		return invalid("color must have the form #rrggbb or be empty.")
 	}
 	return nil
 }
@@ -120,7 +129,7 @@ func (s *Server) today() time.Time {
 // loadMeters returns meters with their readings and figures, all of them if id
 // is 0.
 func (s *Server) loadMeters(ctx context.Context, id int64) ([]*meter, error) {
-	rows, err := s.db.Query(ctx, `SELECT id, name, kind, unit, serial, location, reading_interval, archived
+	rows, err := s.db.Query(ctx, `SELECT id, name, kind, unit, serial, location, reading_interval, color, archived
 		FROM meters WHERE $1 = 0 OR id = $1 ORDER BY archived, lower(name), id`, id)
 	if err != nil {
 		return nil, err
@@ -128,7 +137,7 @@ func (s *Server) loadMeters(ctx context.Context, id int64) ([]*meter, error) {
 	byID := map[int64]*meter{}
 	meters, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*meter, error) {
 		m := &meter{Recent: []period{}}
-		err := row.Scan(&m.ID, &m.Name, &m.Kind, &m.Unit, &m.Serial, &m.Location, &m.Interval, &m.Archived)
+		err := row.Scan(&m.ID, &m.Name, &m.Kind, &m.Unit, &m.Serial, &m.Location, &m.Interval, &m.Color, &m.Archived)
 		byID[m.ID] = m
 		return m, err
 	})
@@ -230,9 +239,9 @@ func (s *Server) createMeter(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var id int64
-	if err := s.db.QueryRow(r.Context(), `INSERT INTO meters (name, kind, unit, serial, location, reading_interval, archived)
-		VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-		in.Name, in.Kind, in.Unit, in.Serial, in.Location, in.Interval, in.Archived).Scan(&id); err != nil {
+	if err := s.db.QueryRow(r.Context(), `INSERT INTO meters (name, kind, unit, serial, location, reading_interval, color, archived)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+		in.Name, in.Kind, in.Unit, in.Serial, in.Location, in.Interval, in.Color, in.Archived).Scan(&id); err != nil {
 		return err
 	}
 	return s.respondMeter(w, r, http.StatusCreated, id)
@@ -251,8 +260,8 @@ func (s *Server) updateMeter(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	tag, err := s.db.Exec(r.Context(), `UPDATE meters SET name = $2, kind = $3, unit = $4, serial = $5, location = $6,
-		reading_interval = $7, archived = $8 WHERE id = $1`,
-		id, in.Name, in.Kind, in.Unit, in.Serial, in.Location, in.Interval, in.Archived)
+		reading_interval = $7, color = $8, archived = $9 WHERE id = $1`,
+		id, in.Name, in.Kind, in.Unit, in.Serial, in.Location, in.Interval, in.Color, in.Archived)
 	if err != nil {
 		return err
 	}

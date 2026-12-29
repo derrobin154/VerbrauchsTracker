@@ -63,7 +63,7 @@
     <ul class="cards">
       {#each active as m (m.id)}
         {const latest = $derived(m.recent.at(-1))}
-        <li class="panel">
+        <li class={['panel', { framed: m.color }]} style:--frame={m.color || null}>
           <div class="title">
             <Icon name={m.kind} />
             <div>
@@ -188,7 +188,7 @@
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
-  .panel:hover {
+  .panel:not(.framed):hover {
     border-color: var(--line-strong);
   }
   .small {

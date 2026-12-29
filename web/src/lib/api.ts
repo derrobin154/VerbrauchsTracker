@@ -31,6 +31,8 @@ export interface MeterInput {
   serial: string
   location: string
   interval: Interval
+  /** Frame color as #rrggbb, or empty for the default. */
+  color: string
   archived: boolean
 }
 

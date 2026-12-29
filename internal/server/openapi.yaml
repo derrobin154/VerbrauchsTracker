@@ -382,6 +382,7 @@ components:
         serial: { type: string }
         location: { type: string }
         interval: { type: string, enum: [weekly, monthly, quarterly, yearly] }
+        color: { type: string, description: "Frame color as #rrggbb, or empty for the default", examples: ["#338ced"] }
         archived: { type: boolean }
     Meter:
       allOf:
